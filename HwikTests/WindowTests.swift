@@ -1,0 +1,186 @@
+import XCTest
+@testable import Hwik
+
+final class WindowGeometryTests: XCTestCase {
+    // 메뉴 막대·Dock을 뺀 화면(Cocoa 좌표, 왼쪽 아래 원점)
+    let screen = CGRect(x: 0, y: 70, width: 1512, height: 870)
+    let window = CGRect(x: 300, y: 300, width: 800, height: 500)
+
+    private func t(_ a: WindowAction, _ w: CGRect? = nil) -> CGRect? {
+        WindowGeometry.target(a, window: w ?? window, screen: screen)
+    }
+
+    func testHalves() {
+        XCTAssertEqual(t(.leftHalf), CGRect(x: 0, y: 70, width: 756, height: 870))
+        XCTAssertEqual(t(.rightHalf), CGRect(x: 756, y: 70, width: 756, height: 870))
+        XCTAssertEqual(t(.topHalf), CGRect(x: 0, y: 505, width: 1512, height: 435))
+        XCTAssertEqual(t(.bottomHalf), CGRect(x: 0, y: 70, width: 1512, height: 435))
+    }
+
+    func testRepeatCyclesHalfTwoThirdsThird() {
+        let half = t(.leftHalf)!
+        let twoThirds = t(.leftHalf, half)!
+        XCTAssertEqual(twoThirds.width, 1008)
+        let third = t(.leftHalf, twoThirds)!
+        XCTAssertEqual(third.width, 504)
+        XCTAssertEqual(t(.leftHalf, third)!.width, 756, "다시 1/2로")
+        // 앱이 크기를 몇 pt 깎아도(터미널 칸 단위) 같은 단계로 본다
+        let snapped = CGRect(x: 0, y: 70, width: 750, height: 864)
+        XCTAssertEqual(t(.leftHalf, snapped)!.width, 1008)
+        // 오른쪽도
+        let r = t(.rightHalf)!
+        XCTAssertEqual(t(.rightHalf, r), CGRect(x: 504, y: 70, width: 1008, height: 870))
+    }
+
+    func testQuartersMaximizeCenter() {
+        XCTAssertEqual(t(.topLeft), CGRect(x: 0, y: 505, width: 756, height: 435))
+        XCTAssertEqual(t(.bottomRight), CGRect(x: 756, y: 70, width: 756, height: 435))
+        XCTAssertEqual(t(.maximize), screen)
+        XCTAssertEqual(t(.center), CGRect(x: 356, y: 255, width: 800, height: 500))
+        // 화면보다 큰 창은 줄여서 가운데
+        XCTAssertEqual(t(.center, CGRect(x: 0, y: 0, width: 3000, height: 2000)), screen)
+        XCTAssertNil(t(.restore))
+        XCTAssertNil(t(.nextDisplay))
+    }
+
+    func testMoveToOtherDisplayKeepsRelativePlacement() {
+        let external = CGRect(x: 1512, y: 0, width: 2560, height: 1415)
+        let left = t(.leftHalf)!
+        let moved = WindowGeometry.move(left, from: screen, to: external)
+        XCTAssertEqual(moved, CGRect(x: 1512, y: 0, width: 1280, height: 1415))
+        // 넘치면 화면 안으로
+        let big = CGRect(x: 1400, y: 900, width: 3000, height: 3000)
+        let m2 = WindowGeometry.move(big, from: external, to: screen)
+        XCTAssertTrue(screen.contains(m2))
+    }
+
+    func testScreenPickAndFlip() {
+        let a = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let b = CGRect(x: 1512, y: 0, width: 2560, height: 1440)
+        XCTAssertEqual(WindowGeometry.screenIndex(for: CGRect(x: 1400, y: 100, width: 600, height: 400), screens: [a, b]), 1, "더 많이 겹치는 화면")
+        XCTAssertEqual(WindowGeometry.screenIndex(for: CGRect(x: 9000, y: 9000, width: 10, height: 10), screens: [a, b]), 1, "안 겹치면 가까운 화면")
+        // AX(왼쪽 위 원점) ↔ Cocoa(왼쪽 아래 원점): 주 화면 높이 982, 맨 위 메뉴 막대 바로 아래 창
+        let ax = CGRect(x: 10, y: 33, width: 400, height: 300)
+        let cocoa = WindowGeometry.flip(ax, primaryHeight: 982)
+        XCTAssertEqual(cocoa, CGRect(x: 10, y: 649, width: 400, height: 300))
+        XCTAssertEqual(WindowGeometry.flip(cocoa, primaryHeight: 982), ax, "두 번 뒤집으면 원래대로")
+    }
+
+    func testDefaultHotKeysMatchRectangleAndAreUnique() {
+        XCTAssertEqual(WindowAction.leftHalf.defaultHotKey.display, "⌃⌥←")
+        XCTAssertEqual(WindowAction.maximize.defaultHotKey.display, "⌃⌥↩")
+        XCTAssertEqual(WindowAction.bottomRight.defaultHotKey.display, "⌃⌥K")
+        XCTAssertEqual(WindowAction.restore.defaultHotKey.display, "⌃⌥⌫")
+        let specs = WindowAction.allCases.map(\.defaultHotKey)
+        XCTAssertEqual(Set(specs).count, specs.count, "창 단축키끼리 겹치지 않음")
+        XCTAssertFalse(specs.contains(.optionSpace))
+        XCTAssertFalse(specs.contains(.controlCommandV))
+    }
+
+    func testSlotsRoundTrip() {
+        for a in WindowAction.allCases {
+            XCTAssertEqual(HotKeyCenter.Slot.window(a).windowAction, a)
+        }
+        XCTAssertNil(HotKeyCenter.Slot.launcher.windowAction)
+    }
+
+    func testWindowCommandsSearchable() {
+        let engine = SearchEngine(frecency: Frecency(fileURL: nil), apps: { [] })
+        XCTAssertEqual(engine.search("왼쪽 절반").first?.action, .command(.window(.leftHalf)))
+        XCTAssertEqual(engine.search("최대").first?.action, .command(.window(.maximize)))
+        XCTAssertEqual(engine.search("maximize").first?.action, .command(.window(.maximize)))
+        XCTAssertEqual(engine.search("ㅊㄷㅎ").first?.action, .command(.window(.maximize)))   // 최대화 초성
+        XCTAssertEqual(engine.search("ㅇㄹㄷㄹ").first?.action, .command(.window(.restore)))  // 원래대로
+    }
+}
+
+final class KeepAwakeTests: XCTestCase {
+    /// 실제 전원 설정을 건드리지 않는 가짜
+    final class FakePower: PowerAssertions {
+        var live: [IOPMAssertionID: String] = [:]
+        var next: IOPMAssertionID = 1
+        var fail = false
+        func create(type: String, name: String) -> IOPMAssertionID? {
+            if fail { return nil }
+            defer { next += 1 }
+            live[next] = type
+            return next
+        }
+        func release(_ id: IOPMAssertionID) { live[id] = nil }
+    }
+
+    private var clock = Date(timeIntervalSince1970: 1_000_000)
+
+    private func make(_ power: FakePower) -> KeepAwake {
+        KeepAwake(power: power, defaults: nil, now: { [unowned self] in self.clock })
+    }
+
+    func testToggleHoldsOneSystemAssertion() {
+        let p = FakePower(), k = make(p)
+        k.toggle()
+        XCTAssertTrue(k.isOn)
+        XCTAssertNil(k.until, "끌 때까지")
+        XCTAssertEqual(Array(p.live.values), ["PreventUserIdleSystemSleep"], "기본은 맥만(화면은 꺼짐)")
+        k.toggle()
+        XCTAssertFalse(k.isOn)
+        XCTAssertTrue(p.live.isEmpty, "끄면 풀림")
+    }
+
+    func testDisplayModeSwapsAssertionWhileOn() {
+        let p = FakePower(), k = make(p)
+        k.start()
+        k.keepsDisplayOn = true
+        XCTAssertEqual(Array(p.live.values), ["PreventUserIdleDisplaySleep"], "하나만 남고 종류가 바뀜")
+        k.stop()
+        XCTAssertTrue(p.live.isEmpty)
+    }
+
+    func testTimedStopsAfterDeadline() {
+        let p = FakePower(), k = make(p)
+        k.start(for: 3600)
+        XCTAssertEqual(k.until, clock.addingTimeInterval(3600))
+        clock = clock.addingTimeInterval(1800)
+        k.expireIfNeeded()
+        XCTAssertTrue(k.isOn)
+        clock = clock.addingTimeInterval(1801)
+        k.expireIfNeeded()
+        XCTAssertFalse(k.isOn)
+        XCTAssertTrue(p.live.isEmpty)
+    }
+
+    func testRestartingReplacesDeadline() {
+        let p = FakePower(), k = make(p)
+        k.start(for: 1800)
+        k.start()
+        XCTAssertNil(k.until, "시간 제한에서 끌 때까지로")
+        XCTAssertEqual(p.live.count, 1)
+    }
+
+    func testFailedRestartKeepsTheOldAssertion() {
+        let p = FakePower(), k = make(p)
+        k.start(for: 1800)
+        let until = k.until
+        p.fail = true
+        XCTAssertFalse(k.start())
+        XCTAssertTrue(k.isOn)
+        XCTAssertEqual(p.live.count, 1, "이전 assertion이 그대로 — 켜짐 표시와 실제가 어긋나지 않음")
+        XCTAssertEqual(k.until, until)
+        k.keepsDisplayOn = true
+        XCTAssertFalse(k.keepsDisplayOn, "바꾸지 못했으면 설정도 되돌림")
+        XCTAssertEqual(Array(p.live.values), ["PreventUserIdleSystemSleep"])
+    }
+
+    func testFailedStartStaysOff() {
+        let p = FakePower(), k = make(p)
+        p.fail = true
+        XCTAssertFalse(k.start(for: 600))
+        XCTAssertFalse(k.isOn)
+        XCTAssertNil(k.until)
+    }
+
+    func testCommandIsSearchable() {
+        let engine = SearchEngine(frecency: Frecency(fileURL: nil), apps: { [] })
+        XCTAssertEqual(engine.search("caffeinate").first?.action, .command(.keepAwake), "한국어 화면에서도 영어 별명으로")
+        XCTAssertEqual(engine.search("잠자기").first?.action, .command(.keepAwake))
+    }
+}
