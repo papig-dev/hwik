@@ -270,6 +270,7 @@ final class AppIndexSafariTests: XCTestCase {
         let items = AppIndex.scan(roots: AppIndex.roots, extras: [], languages: ["en"])
         let safari = try XCTUnwrap(items.first { $0.url.lastPathComponent == "Safari.app" })
         XCTAssertEqual(safari.subtitle, "", "표준 위치라 경로를 보여 주지 않음")
+        XCTAssertEqual(safari.url.path, "/Applications/Safari.app", "Finder에서 보기·경로 복사는 익숙한 경로로")
         XCTAssertEqual(items.filter { $0.url.lastPathComponent == "Safari.app" }.count, 1)
     }
 }

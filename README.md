@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/papig-dev/hwik/releases/latest"><img src="https://img.shields.io/github/v/release/papig-dev/hwik?label=download" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-lightgrey" alt="macOS 14 or later">
-  <img src="https://img.shields.io/badge/Apple%20silicon-only-lightgrey" alt="Apple silicon">
+  <img src="https://img.shields.io/badge/Apple%20silicon-only-lightgrey" alt="Apple silicon only">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/papig-dev/hwik" alt="MIT License"></a>
 </p>
 
@@ -26,12 +26,12 @@
 
 ## Features
 
-- **Apps**: search by name; frequently used apps rank first. Also matches Korean initial consonants (`ㅋㅋㅇㅌ` → KakaoTalk) and names typed in the Korean layout (`초개ㅡㄷ` → Chrome).
+- **Apps**: search by name, Korean initial consonants (`ㅋㅋㅇㅌ` → KakaoTalk) or names typed in the Korean layout (`초개ㅡㄷ` → Chrome). Frequently used apps rank first.
 - **Calculator**: type `1,200*12+340` or `sqrt(16)`. Return copies the result.
 - **Clipboard history**: text, images and files, with pinning, search and preview. Password manager copies are never recorded.
-- **Snippets**: find by name or keyword, then paste. Fills `{date}` `{time}` `{clipboard}` `{cursor}`, then restores your clipboard.
+- **Snippets**: search by name or keyword and paste. Fills `{date}` `{time}` `{clipboard}` `{cursor}` and restores your clipboard.
 - **Window management**: halves, quarters, maximize, center, next display. Default shortcuts match Rectangle (⌃⌥ + arrows).
-- **Files**: start with `'` to search with Spotlight. ⌘K opens actions: reveal, Quick Look, move, copy path, trash.
+- **Files**: start with `'` to search with Spotlight. ⌘K opens actions: Show in Finder, Quick Look, Move to…, Copy Path, Move to Trash.
 - **Scripts**: drop a file in `~/.config/hwik/scripts` and it becomes a command. Alfred Script Filter JSON works.
 - **Languages**: English and Korean, plus your own JSON language packs.
 
@@ -46,7 +46,7 @@
 2. Move Hwik to Applications and open it. A shooting-star icon appears in the menu bar.
 3. Press ⌥Space. See [Permissions](#permissions) for what macOS may ask.
 
-The app is signed with Developer ID and notarized by Apple.
+Signed with Developer ID and notarized by Apple.
 
 ## Shortcuts
 
@@ -58,9 +58,11 @@ The app is signed with Developer ID and notarized by Apple.
 | Quick Look (files) | ⌘Y |
 | Settings | ⌘, |
 
-Change them in Settings. To use ⌘Space, turn off the Spotlight shortcut first.
+You can change the first two in Settings. To use ⌘Space, turn off the Spotlight shortcut first.
 
 ## Scripts
+
+Example: `~/.config/hwik/scripts/wiki.sh`. Put two or more spaces before a trailing `#` comment.
 
 ```bash
 #!/bin/bash
@@ -87,9 +89,9 @@ macOS asks for these the first time a feature needs them. Everything else works 
 | Desktop, Documents and Downloads folders | You first search files | Including those folders in file results |
 | Full Disk Access (optional) | Only if you declined the folders above; Hwik shows a link to the setting | Same as above |
 
-- On first launch from Applications, Hwik turns on Open at Login, so macOS shows a "Login Item Added" notice. Turn it off in Settings → General.
+- On first launch from Applications, Hwik turns on Launch at Login, so macOS shows a "Login Item Added" notice. Turn it off in Settings → General.
 - Hwik does not need Screen Recording, Input Monitoring or Automation. Global shortcuts use the standard hotkey API.
-- Hwik makes no network connections. Clipboard history and snippets stay on your Mac. Scripts you add run with your permissions.
+- Hwik makes no network connections. Clipboard history and snippets stay on your Mac. Scripts you add run with your permissions and may trigger their own prompts.
 
 ## Build from source
 
@@ -100,7 +102,7 @@ xcodebuild -scheme Hwik -configuration Release -derivedDataPath build/dd build \
   DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=-
 ```
 
-The last line signs locally, so no developer account is needed. `scripts/release.sh` builds the notarized DMG; it needs a Developer ID certificate and an App Store Connect API key.
+The last line signs locally; no developer account needed. `scripts/release.sh` builds the notarized DMG; it needs a Developer ID certificate and an App Store Connect API key.
 
 ## License
 

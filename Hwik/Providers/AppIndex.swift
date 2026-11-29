@@ -110,9 +110,14 @@ final class AppIndex {
         var seenBundleIDs = Set<String>()
         var seenPaths = Set<String>()
         var out: [SearchItem] = []
-        for b in bundles {
+        for var b in bundles {
             let resolved = b.resolvingSymlinksInPath().path
             guard seenPaths.insert(resolved).inserted else { continue }
+            // Cryptex 안의 앱(Safari)은 사용자가 아는 /Applications 링크 경로로(Finder에서 보기·경로 복사가 낯선 Preboot 경로가 되지 않게)
+            if b.path.contains("/Cryptexes/") {
+                let link = URL(fileURLWithPath: "/Applications").appendingPathComponent(b.lastPathComponent)
+                if link.resolvingSymlinksInPath().path == resolved { b = link }
+            }
             guard let item = makeItem(b, languages: languages) else { continue }
             if let bid = item.bundleID {
                 guard seenBundleIDs.insert(bid).inserted else { continue }   // 같은 앱 두 벌이면 먼저 찾은 쪽(/Applications)
