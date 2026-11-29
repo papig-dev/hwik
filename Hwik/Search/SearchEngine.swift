@@ -1,0 +1,131 @@
+import Foundation
+
+/// 입력 → 결과 목록. 각 공급원(앱, 계산기…)의 결과를 점수로 합쳐 정렬한다.
+final class SearchEngine {
+    let frecency: Frecency
+    var apps: () -> [SearchItem]
+    /// 사용자 스크립트(~/.config/hwik/scripts)
+    var scripts: () -> [SearchItem] = { [] }
+    /// 스니펫(~/.config/hwik/snippets.json)
+    var snippets: () -> [SearchItem] = { [] }
+    var limit = 30
+
+    init(frecency: Frecency, apps: @escaping () -> [SearchItem]) {
+        self.frecency = frecency
+        self.apps = apps
+    }
+
+    /// 휙 내장 명령(앱과 같이 검색된다). 이름은 언어팩에서 — 언어가 바뀌면 다시 만든다.
+    static var commands: [SearchItem] {
+        let rev = L10n.shared.revision        // 언어팩 파일을 고쳐 다시 읽어도 바뀌게(언어 코드만으론 부족)
+        if let c = cachedCommands, c.revision == rev { return c.items }
+        let items = makeCommands()
+        cachedCommands = (rev, items)
+        return items
+    }
+    private static var cachedCommands: (revision: Int, items: [SearchItem])?
+
+    private static func makeCommands() -> [SearchItem] {
+        func command(_ key: String, _ cmd: SearchResult.Command, symbol: String) -> SearchItem {
+            SearchItem(id: "hwik:\(key)", kind: .command, title: L("command.\(key)"), subtitle: L("command.\(key).subtitle"),
+                       url: URL(string: "hwik://\(key)")!, names: L10n.shared.searchNames("command.\(key)"),
+                       symbol: symbol, command: cmd)
+        }
+        return [
+            command("clipboard", .clipboard, symbol: "doc.on.clipboard"),
+            command("files", .files, symbol: "doc.text.magnifyingglass"),
+            command("snippets", .snippets, symbol: "text.quote"),
+        ] + WindowAction.allCases.map { a in
+            SearchItem(id: "hwik:window.\(a.rawValue)", kind: .command, title: a.title, subtitle: a.defaultHotKey.display,
+                       url: URL(string: "hwik://window/\(a.rawValue)")!, names: a.names, symbol: a.symbol, command: .window(a))
+        }
+    }
+
+    private var catalog: [SearchItem] { Self.commands + snippets() + scripts() + apps() }
+
+    private func result(_ item: SearchItem, score: Int) -> SearchResult {
+        switch item.kind {
+        case .app:
+            return SearchResult(id: item.id, title: item.title, subtitle: item.subtitle,
+                                icon: .file(item.url.path), action: .openApp(item.url), score: score)
+        case .command:
+            // 창 명령 부제 = 지금 단축키(설정에서 바꿀 수 있음)
+            var subtitle = item.subtitle
+            if case .window(let a)? = item.command { subtitle = HotKeyPreferences.load(.window(a))?.display ?? "" }
+            return SearchResult(id: item.id, title: item.title, subtitle: subtitle,
+                                icon: .tile(item.symbol ?? "command", Self.tileColor(item.command)),
+                                action: .command(item.command ?? .clipboard),
+                                score: score)
+        case .snippet:
+            return SearchResult(id: item.id, title: item.title, subtitle: item.subtitle, icon: .tile("text.quote", .teal),
+                                action: .snippet(UUID(uuidString: item.url.lastPathComponent) ?? UUID()), score: score)
+        }
+    }
+
+    func search(_ raw: String) -> [SearchResult] {
+        let q = Query(raw)
+        guard !q.isEmpty else { return [] }
+        var results: [SearchResult] = []
+
+        if let calc = Calculator.evaluate(raw) {
+            results.append(SearchResult(
+                id: "calc", title: calc.display, subtitle: Calculator.pretty(raw),
+                icon: .tile("equal", .graphite), action: .copy(calc.plain), score: 10_000, emphasis: true
+            ))
+        }
+
+        let typed = String(q.text)
+        for item in catalog {
+            guard let s = ItemMatcher.score(q, item) else { continue }
+            let keywordBonus = item.keyword == typed ? 1_000 : 0      // 사용 기록 가산(최대 ~470)보다 크게
+            results.append(result(item, score: s + frecency.boost(id: item.id, query: raw) + keywordBonus))
+        }
+
+        results.sort { a, b in
+            a.score != b.score ? a.score > b.score
+                : a.title.localizedStandardCompare(b.title) == .orderedAscending
+        }
+        if results.count > limit { results.removeLast(results.count - limit) }
+        return results
+    }
+
+    /// 입력이 비었을 때 보여줄 제안: 휙에서 자주·최근 실행한 앱 → 모자라면 macOS 마지막 실행 시각 순.
+    func suggestions(limit: Int = 4, excluding excluded: Set<String> = SearchEngine.selfPaths) -> [SearchResult] {
+        let items = catalog.filter { !excluded.contains($0.id) }
+        var picked: [SearchItem] = items
+            .map { ($0, frecency.usage(id: $0.id)) }
+            .filter { $0.1 > 0 }
+            .sorted { $0.1 > $1.1 }
+            .prefix(limit).map(\.0)
+        if picked.count < limit {
+            let have = Set(picked.map(\.id))
+            picked += items
+                .filter { !have.contains($0.id) && $0.lastUsed != nil }
+                .sorted { $0.lastUsed! > $1.lastUsed! }
+                .prefix(limit - picked.count)
+        }
+        return picked.enumerated().map { i, item in result(item, score: limit - i) }
+    }
+
+    static func tileColor(_ c: SearchResult.Command?) -> SearchResult.TileColor {
+        switch c {
+        case .clipboard?: return .blue
+        case .files?: return .orange
+        case .window?: return .purple
+        case .script?: return .green
+        case .snippets?: return .teal
+        case nil: return .graphite
+        }
+    }
+
+    /// 휙 자신은 제안하지 않는다.
+    static var selfPaths: Set<String> { [Bundle.main.bundleURL.path] }
+
+    func didChoose(_ result: SearchResult, query: String) {
+        switch result.action {
+        case .openApp, .command, .snippet: frecency.record(id: result.id, query: query)
+        case .runScript(let url, _): frecency.record(id: "hwik:script." + url.lastPathComponent, query: query)
+        case .copy, .clip, .openFile, .file, .openWith, .moveTo, .openURL, .scriptItem: break
+        }
+    }
+}

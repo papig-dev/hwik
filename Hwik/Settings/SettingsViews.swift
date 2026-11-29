@@ -1,0 +1,245 @@
+import SwiftUI
+
+// MARK: 일반
+
+struct GeneralSettingsView: View {
+    @ObservedObject var model: SettingsModel
+    @ObservedObject private var l10n = L10n.shared
+    @State private var confirmClear = false
+
+    var body: some View {
+        Form {
+            languageSection
+
+            Section(L("settings.section.hotkeys")) {
+                LabeledContent(L("settings.hotkey.launcher")) {
+                    HotKeyRecorder(spec: model.launcherHotKey, onRecording: recording) { model.actions?.setHotKey($0, for: .launcher) }
+                }
+                LabeledContent(L("settings.hotkey.clipboard")) {
+                    HotKeyRecorder(spec: model.clipboardHotKey, allowClear: true, onRecording: recording) {
+                        model.actions?.setHotKey($0, for: .clipboard)
+                    }
+                }
+            }
+
+            Section {
+                Toggle(L("settings.login"), isOn: Binding(get: { model.loginItem }, set: { model.actions?.setLoginItem($0) }))
+                    .disabled(!model.loginItemAvailable)
+                if !model.loginItemAvailable {
+                    Text(L("settings.login.unavailable")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            Section {
+                Toggle(L("settings.clip.record"), isOn: Binding(get: { !model.clipboardPaused },
+                                                     set: { model.actions?.setClipboardPaused(!$0) }))
+                Picker(L("settings.clip.max_count"), selection: Binding(get: { model.clipMaxCount }, set: {
+                    model.actions?.setClipLimits(maxCount: $0, maxAgeDays: model.clipMaxAgeDays)
+                })) {
+                    ForEach(SettingsModel.clipCountChoices, id: \.self) { Text(L("settings.clip.count_choice", ["n": $0.formatted()])).tag($0) }
+                }
+                Picker(L("settings.clip.max_age"), selection: Binding(get: { model.clipMaxAgeDays }, set: {
+                    model.actions?.setClipLimits(maxCount: model.clipMaxCount, maxAgeDays: $0)
+                })) {
+                    ForEach(SettingsModel.clipDayChoices, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                LabeledContent(L("settings.clip.now")) {
+                    HStack(spacing: 10) {
+                        Text(model.clipPinned > 0 ? L("settings.clip.count_pinned", ["n": model.clipCount, "pinned": model.clipPinned])
+                                                 : L("settings.clip.count", ["n": model.clipCount]))
+                            .foregroundStyle(.secondary)
+                        Button(L("settings.clip.clear")) { confirmClear = true }
+                            .disabled(model.clipCount - model.clipPinned <= 0)
+                    }
+                }
+            } header: {
+                Text(L("settings.clip.header"))
+            } footer: {
+                Text(L("settings.clip.footer"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 560)
+        .fixedSize(horizontal: false, vertical: true)
+        .alert(L("clip.clear.title", ["n": model.clipCount - model.clipPinned]), isPresented: $confirmClear) {
+            Button(L("clip.clear.button"), role: .destructive) { model.actions?.clearClipboardHistory() }
+            Button(L("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(model.clipPinned > 0 ? L("clip.clear.keeps_pinned", ["n": model.clipPinned]) : L("clip.clear.irreversible"))
+        }
+    }
+
+    private func recording(_ on: Bool) { model.actions?.setHotKeyRecording(on) }
+
+    private var languageSection: some View {
+        Section {
+            Picker(L("settings.language"), selection: Binding(get: {
+                // 고른 언어팩 파일이 지워졌으면 실제로 쓰는 시스템 언어로 보인다
+                l10n.packs.contains { $0.code == l10n.preference } ? l10n.preference : L10n.systemPreference
+            }, set: { l10n.setPreference($0) })) {
+                Text(L("settings.language.system", ["name": l10n.packs.first { $0.code == l10n.resolve(L10n.systemPreference) }?.name ?? "English"]))
+                    .tag(L10n.systemPreference)
+                Divider()
+                ForEach(l10n.packs) { p in
+                    Text(p.coverage < 0.995 ? L("settings.language.coverage", ["name": p.name, "percent": Int((p.coverage * 100).rounded(.down))]) : p.name)
+                        .tag(p.code)
+                }
+            }
+            LabeledContent(L("settings.language.packs")) {
+                HStack(spacing: 8) {
+                    Button(L("settings.language.reload")) { l10n.reloadUserPacks() }
+                    Button(L("settings.language.open_folder")) {
+                        _ = try? l10n.writeTemplate()
+                        NSWorkspace.shared.open(l10n.userDir)
+                    }
+                }
+            }
+            if !l10n.problems.isEmpty {
+                Label(L("settings.language.unreadable", ["files": l10n.problems.joined(separator: ", ")]), systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+        } footer: {
+            Text(L("settings.language.footer")).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+// MARK: 창 관리
+
+struct WindowSettingsView: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(L("settings.window.enable"), isOn: Binding(get: { model.windowHotKeysEnabled },
+                                                  set: { model.actions?.setWindowHotKeysEnabled($0) }))
+                if let note = model.windowNote {
+                    Label(note, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text(L("settings.window.footer"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section(L("settings.section.hotkeys")) {
+                ForEach(WindowAction.allCases, id: \.self) { a in
+                    LabeledContent {
+                        HotKeyRecorder(spec: model.windowHotKeys[a], allowClear: true,
+                                       onRecording: { model.actions?.setHotKeyRecording($0) }) {
+                            model.actions?.setHotKey($0, for: .window(a))
+                        }
+                        .disabled(!model.windowHotKeysEnabled)
+                    } label: {
+                        Label {
+                            Text(a.title)
+                        } icon: {
+                            Image(systemName: a.symbol).foregroundStyle(.purple)
+                        }
+                    }
+                }
+            }
+
+            Section {
+                HStack {
+                    Spacer()
+                    Button(L("settings.window.reset")) { model.actions?.resetWindowHotKeys() }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 560, height: 560)
+    }
+}
+
+// MARK: 스크립트
+
+struct ScriptSettingsView: View {
+    @ObservedObject var model: SettingsModel
+
+    private static var sample: String {
+        """
+        #!/bin/bash
+        # @hwik.title    \(L("settings.scripts.sample_title"))
+        # @hwik.keyword  wiki
+        # @hwik.mode     silent      # silent | copy | paste | list
+        # @hwik.argument required    # none | optional | required
+        # @hwik.icon     book        # \(L("settings.scripts.sample_icon"))
+        open "https://wiki.example.com/search?q=$1"
+        """
+    }
+
+    var body: some View {
+        Form {
+            Section(L("settings.scripts.folder")) {
+                LabeledContent {
+                    Button(L("common.open_in_finder")) {
+                        NSWorkspace.shared.open(URL(fileURLWithPath: model.scriptsDir, isDirectory: true))
+                    }
+                } label: {
+                    Text(model.scriptsDir.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+            }
+
+            Section(L("settings.scripts.loaded", ["n": model.scripts.count])) {
+                if model.scripts.isEmpty {
+                    Text(L("settings.scripts.empty"))
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(model.scripts, id: \.url) { s in
+                    HStack(spacing: 10) {
+                        Image(systemName: s.symbol)
+                            .foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.green.gradient))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.title)
+                            Text(Self.describe(s)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if let k = s.keyword {
+                            Text(k)
+                                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                        }
+                    }
+                }
+            }
+
+            Section {
+                Text(Self.sample)
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } header: {
+                Text(L("settings.scripts.howto"))
+            } footer: {
+                Text(L("settings.scripts.footer"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 560, height: 520)
+    }
+
+    static func describe(_ s: ScriptCommand) -> String {
+        let mode: String
+        switch s.mode {
+        case .silent: mode = L("script.mode.silent")
+        case .copy: mode = L("script.mode.copy")
+        case .paste: mode = L("script.mode.paste")
+        case .list: mode = L("script.mode.list")
+        }
+        let arg: String
+        switch s.argument {
+        case .none: arg = ""
+        case .optional: arg = " · " + L("script.arg.optional")
+        case .required: arg = " · " + L("script.arg.required")
+        }
+        return "\(s.url.lastPathComponent) · \(mode)\(arg)"
+    }
+}
