@@ -7,6 +7,8 @@ final class AppIndex {
         "/Applications",
         "/System/Applications",
         "/System/Library/CoreServices/Applications",
+        // Safari는 여기 있다. /Applications/Safari.app은 숨김 표시가 붙은 링크라 skipsHiddenFiles에 걸려 빠졌다.
+        "/System/Cryptexes/App/System/Applications",
         NSHomeDirectory() + "/Applications",
     ]
     /// 폴더 감시 외에 따로 넣는 앱
@@ -145,7 +147,9 @@ final class AppIndex {
         // 표준 앱 폴더에 있으면 경로는 생략(잡음), 그 밖(~/Applications/Chrome Apps 등)이면 위치를 보여 준다
         let parent = url.deletingLastPathComponent().path
         let standard = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities"]
-        let subtitle = english ?? (standard.contains(parent) ? "" : parent.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+        // Cryptex 경로는 /System/Volumes/Preboot/…로 풀려서 온다
+        let isStandard = standard.contains(parent) || parent.hasSuffix("/Cryptexes/App/System/Applications")
+        let subtitle = english ?? (isStandard ? "" : parent.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
         let item = SearchItem(id: url.path, kind: .app, title: title, subtitle: subtitle, url: url, names: names,
                               lastUsed: lastUsedDate(url))
         return (item, info["CFBundleIdentifier"] as? String)

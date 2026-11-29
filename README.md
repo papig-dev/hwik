@@ -1,92 +1,54 @@
-# 휙 (Hwik)
+<p align="center">
+  <img src="docs/images/icon.png" width="128" height="128" alt="Hwik app icon">
+</p>
 
-macOS 런처입니다. 앱 실행, 계산, 클립보드 기록, 스니펫, 창 관리, 파일 검색, 스크립트를 한 창에서 합니다.
-A launcher for macOS: apps, calculator, clipboard history, snippets, window management, file search and scripts in one panel.
+<h1 align="center">Hwik</h1>
 
-- Apple silicon, macOS 14 이상 / Apple silicon, macOS 14 or later
-- 한국어·영어, 언어팩 추가 가능 / Korean and English, more via language packs
-- MIT 라이선스 / MIT License
+<p align="center">
+  A fast, keyboard-first launcher for macOS.<br>
+  Apps, calculator, clipboard history, snippets, window management and scripts in one panel.
+</p>
 
-[English](#english)
+<p align="center">
+  <a href="https://github.com/papig-dev/hwik/releases/latest"><img src="https://img.shields.io/github/v/release/papig-dev/hwik?label=download" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-lightgrey" alt="macOS 14 or later">
+  <img src="https://img.shields.io/badge/Apple%20silicon-only-lightgrey" alt="Apple silicon">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/papig-dev/hwik" alt="MIT License"></a>
+</p>
 
-## 설치
+<p align="center">
+  <b>English</b> · <a href="README.ko.md">한국어</a>
+</p>
 
-[Releases](https://github.com/papig-dev/hwik/releases)에서 DMG를 받아 Hwik을 응용 프로그램 폴더로 옮기고 엽니다. 메뉴 막대에 별똥별 아이콘이 생깁니다.
+<p align="center">
+  <img src="docs/images/en-snippets.png" width="760" alt="Snippets with a live preview">
+</p>
 
-## 기능
+## Features
 
-- **앱 실행**: 한글·영어 이름, 초성(`ㅋㅋㅇㅌ` → 카카오톡), 한영 오타(`초개ㅡㄷ` → Chrome)로 찾습니다. 자주 쓰는 앱이 위로.
-- **계산기**: `2*(3+4)/7`, `sqrt(16)`, `1,000*3`. ↩로 결과를 복사합니다.
-- **클립보드 기록**: 글·이미지·파일. 고정, 검색, 미리보기. 비밀번호 관리자의 복사는 기록하지 않습니다.
-- **스니펫**: 런처에서 이름·키워드로 찾아 붙여넣습니다. `{date}` `{time}` `{clipboard}` `{cursor}` 등을 채우고, 원래 클립보드는 되돌립니다.
-- **창 관리**: 반쪽·1/4·최대화·가운데·다른 화면. 기본 단축키는 Rectangle과 같습니다(⌃⌥←/→/↑/↓ 등). Rectangle이 실행 중이면 쉽니다.
-- **파일**: `'`로 시작하면 Spotlight 파일 검색. 열기·Finder에서 보기·훑어보기·이동·경로 복사·휴지통(⌘K).
-- **스크립트**: `~/.config/hwik/scripts`에 넣으면 명령이 됩니다. Alfred Script Filter JSON을 출력하면 결과 목록이 됩니다.
+- **Apps**: search by name; frequently used apps rank first. Also matches Korean initial consonants (`ㅋㅋㅇㅌ` → KakaoTalk) and names typed in the Korean layout (`초개ㅡㄷ` → Chrome).
+- **Calculator**: type `1,200*12+340` or `sqrt(16)`. Return copies the result.
+- **Clipboard history**: text, images and files, with pinning, search and preview. Password manager copies are never recorded.
+- **Snippets**: find by name or keyword, then paste. Fills `{date}` `{time}` `{clipboard}` `{cursor}`, then restores your clipboard.
+- **Window management**: halves, quarters, maximize, center, next display. Default shortcuts match Rectangle (⌃⌥ + arrows).
+- **Files**: start with `'` to search with Spotlight. ⌘K opens actions: reveal, Quick Look, move, copy path, trash.
+- **Scripts**: drop a file in `~/.config/hwik/scripts` and it becomes a command. Alfred Script Filter JSON works.
+- **Languages**: English and Korean, plus your own JSON language packs.
 
-## 단축키
+<p align="center">
+  <img src="docs/images/en-apps.png" width="640" alt="App search"><br>
+  <img src="docs/images/en-calc.png" width="640" alt="Calculator">
+</p>
 
-| 동작 | 키 |
-|---|---|
-| 휙 열기 | ⌥Space |
-| 클립보드 기록 | ⌃⌘V |
-| 동작 목록 | ⌘K |
-| 훑어보기(파일) | ⌘Y |
-| 설정 | ⌘, |
+## Install
 
-단축키는 설정에서 바꿉니다.
+1. Download `Hwik-x.y.z.dmg` from [Releases](https://github.com/papig-dev/hwik/releases/latest).
+2. Move Hwik to Applications and open it. A shooting-star icon appears in the menu bar.
+3. Press ⌥Space. See [Permissions](#permissions) for what macOS may ask.
 
-## 스크립트
+The app is signed with Developer ID and notarized by Apple.
 
-```bash
-#!/bin/bash
-# @hwik.title    위키 검색
-# @hwik.keyword  wiki
-# @hwik.mode     silent      # silent | copy | paste | list
-# @hwik.argument required    # none | optional | required
-# @hwik.icon     book        # SF Symbol
-open "https://wiki.example.com/search?q=$1"
-```
-
-## 언어팩
-
-설정 → 일반 → 언어에서 고릅니다. 다른 언어는 `~/.config/hwik/lang/<코드>.json`으로 넣습니다.
-"폴더 열기"를 누르면 영어 원문 전체가 든 `_template.json`이 생깁니다. 빠진 문구는 영어로 나옵니다.
-
-## 권한
-
-- 손쉬운 사용: 붙여넣기와 창 관리
-- 전체 디스크 접근(선택): 보호된 폴더의 파일 검색
-
-## 빌드
-
-```bash
-brew install xcodegen
-xcodegen generate
-xcodebuild -scheme Hwik -configuration Release -derivedDataPath build/dd build \
-  DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=-     # 개발자 팀 없이 로컬 서명
-```
-
-공증 DMG: `scripts/release.sh` (Developer ID 인증서와 App Store Connect API 키 필요)
-
----
-
-## English
-
-### Install
-
-Download the DMG from [Releases](https://github.com/papig-dev/hwik/releases), move Hwik to Applications and open it. A shooting-star icon appears in the menu bar.
-
-### Features
-
-- **Apps**: English and Korean names, Korean initial consonants and keyboard-layout typos. Frequent apps rank first.
-- **Calculator**: `2*(3+4)/7`, `sqrt(16)`, `1,000*3`. ↩ copies the result.
-- **Clipboard history**: text, images and files, with pinning, search and preview. Copies from password managers are not recorded.
-- **Snippets**: find by name or keyword in the launcher, then paste. Fills `{date}` `{time}` `{clipboard}` `{cursor}` and more, and restores your clipboard.
-- **Windows**: halves, quarters, maximize, center, other displays. Default shortcuts match Rectangle (⌃⌥←/→/↑/↓ etc.) and pause while Rectangle runs.
-- **Files**: start with `'` for Spotlight file search, then open, reveal, Quick Look, move, copy path or trash (⌘K).
-- **Scripts**: files in `~/.config/hwik/scripts` become commands. Print Alfred Script Filter JSON to get a result list.
-
-### Shortcuts
+## Shortcuts
 
 | Action | Keys |
 |---|---|
@@ -96,25 +58,50 @@ Download the DMG from [Releases](https://github.com/papig-dev/hwik/releases), mo
 | Quick Look (files) | ⌘Y |
 | Settings | ⌘, |
 
-Change shortcuts in Settings.
+Change them in Settings. To use ⌘Space, turn off the Spotlight shortcut first.
 
-### Language packs
+## Scripts
 
-Pick a language in Settings → General → Language. Add others as `~/.config/hwik/lang/<code>.json`.
-"Open Folder" writes `_template.json` with every English string. Missing strings fall back to English.
+```bash
+#!/bin/bash
+# @hwik.title    Search the wiki
+# @hwik.keyword  wiki
+# @hwik.mode     silent      # silent | copy | paste | list
+# @hwik.argument required    # none | optional | required
+# @hwik.icon     book        # SF Symbol
+open "https://wiki.example.com/search?q=$1"
+```
 
-### Permissions
+## Language packs
 
-- Accessibility: pasting and window management
-- Full Disk Access (optional): searching protected folders
+Choose a language in Settings → General → Language. To add one, save `~/.config/hwik/lang/<code>.json`.
+**Open Folder** writes `_template.json` with every English string. Missing strings fall back to English.
 
-### Build
+## Permissions
+
+macOS asks for these the first time a feature needs them. Everything else works without them.
+
+| Permission | Asked when | Used for |
+|---|---|---|
+| Accessibility | You first paste from clipboard history or a snippet, or run a window command | Sending ⌘V and moving windows |
+| Desktop, Documents and Downloads folders | You first search files | Including those folders in file results |
+| Full Disk Access (optional) | Only if you declined the folders above; Hwik shows a link to the setting | Same as above |
+
+- On first launch from Applications, Hwik turns on Open at Login, so macOS shows a "Login Item Added" notice. Turn it off in Settings → General.
+- Hwik does not need Screen Recording, Input Monitoring or Automation. Global shortcuts use the standard hotkey API.
+- Hwik makes no network connections. Clipboard history and snippets stay on your Mac. Scripts you add run with your permissions.
+
+## Build from source
 
 ```bash
 brew install xcodegen
 xcodegen generate
 xcodebuild -scheme Hwik -configuration Release -derivedDataPath build/dd build \
-  DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=-     # ad-hoc signing, no developer team needed
+  DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=-
 ```
 
-Notarized DMG: `scripts/release.sh` (needs a Developer ID certificate and an App Store Connect API key)
+The last line signs locally, so no developer account is needed. `scripts/release.sh` builds the notarized DMG; it needs a Developer ID certificate and an App Store Connect API key.
+
+## License
+
+[MIT](LICENSE) © papig.dev

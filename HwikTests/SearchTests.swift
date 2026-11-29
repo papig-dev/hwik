@@ -262,3 +262,14 @@ final class IconCacheTests: XCTestCase {
         XCTAssertGreaterThan(opaque, 100)
     }
 }
+
+final class AppIndexSafariTests: XCTestCase {
+    /// macOS 13+는 Safari가 Cryptex 안에 있고 /Applications엔 숨김 링크만 있다(실제로 "saf"로 안 나왔음)
+    func testSafariIsIndexed() throws {
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: "/System/Cryptexes/App/System/Applications/Safari.app"))
+        let items = AppIndex.scan(roots: AppIndex.roots, extras: [], languages: ["en"])
+        let safari = try XCTUnwrap(items.first { $0.url.lastPathComponent == "Safari.app" })
+        XCTAssertEqual(safari.subtitle, "", "표준 위치라 경로를 보여 주지 않음")
+        XCTAssertEqual(items.filter { $0.url.lastPathComponent == "Safari.app" }.count, 1)
+    }
+}

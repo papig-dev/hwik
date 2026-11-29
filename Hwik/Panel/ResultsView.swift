@@ -87,6 +87,11 @@ final class ResultsView: NSScrollView, NSTableViewDataSource, NSTableViewDelegat
         let cell = (tableView.makeView(withIdentifier: ResultCell.id, owner: nil) as? ResultCell) ?? ResultCell()
         let r = results[row]
         cell.configure(title: r.title, subtitle: r.subtitle, emphasis: r.emphasis)
+        // 경로는 가운데를, 글(스니펫·클립 등)은 끝을 자른다
+        switch r.action {
+        case .openFile, .openApp, .openWith, .moveTo: cell.subtitle.lineBreakMode = .byTruncatingMiddle
+        default: cell.subtitle.lineBreakMode = .byTruncatingTail
+        }
         cell.icon.image = icon(for: r.icon)
         cell.hint.stringValue = hint(row)
         return cell
