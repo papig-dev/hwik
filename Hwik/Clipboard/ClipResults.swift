@@ -18,12 +18,30 @@ enum ClipResults {
         case .image:
             return imageSize(clip).map { L("clip.image", ["size": $0]) } ?? clip.text
         case .text:
-            let line = clip.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? clip.text
-            let collapsed = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).joined(separator: " ")
-            let lines = clip.text.split(whereSeparator: \.isNewline).count
+            // 본문 전체를 쪼개지 않는다(최대 2MB 글이면 입력할 때마다 멈춤): 첫 줄은 앞부분에서, 줄 수는 한 번 훑어서
+            let head = clip.text.prefix(ClipStore.listPrefix)
+            let line = head.split(whereSeparator: \.isNewline).first ?? head
+            let collapsed = line.prefix(1000).split(whereSeparator: { $0 == " " || $0 == "\t" }).joined(separator: " ")
+            let lines = clip.lineCount ?? lineCount(clip.text)
             let t = collapsed.count > 120 ? String(collapsed.prefix(120)) + "…" : collapsed
             return lines > 1 ? L("clip.title_lines", ["text": t, "n": lines]) : t
         }
+    }
+
+    /// 줄 수: 앞뒤 공백 줄을 뺀 범위의 줄바꿈 수 + 1(빈 글은 0). ClipStore 목록의 SQL과 같은 규칙. 바이트로 한 번만 훑는다.
+    static func lineCount(_ s: String) -> Int {
+        var lines = 0, pending = 0, started = false
+        for b in s.utf8 {
+            switch b {
+            case 0x0A: if started { pending += 1 }
+            case 0x0D, 0x20, 0x09: break
+            default:
+                if !started { started = true; lines = 1 }
+                lines += pending
+                pending = 0
+            }
+        }
+        return lines
     }
 
     /// 이미지 기록의 글("이미지 1200×800" — 기록할 때 언어로 저장됨)에서 크기만

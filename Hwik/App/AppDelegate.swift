@@ -87,6 +87,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
         runningAppsObservation = NSWorkspace.shared.observe(\.runningApplications, options: []) { [weak self] _, _ in
             DispatchQueue.main.async {
                 guard let self, self.runningWindowManager != self.windowBlockedBy else { return }
+                // 단축키 녹화 중(모두 쉬는 중)이면 지금 걸지 않고 녹화가 끝난 뒤 다시 정한다 —
+                // 지금 걸면 녹화하려던 조합이 창 명령으로 실행되고, 끝난 뒤엔 쉬기 전 목록이 Rectangle과 겹쳐 되살아난다
+                if self.hotKeys.isSuspended { self.windowHotKeysStale = true; return }
                 self.registerWindowHotKeys(userInitiated: false)
             }
         }
@@ -94,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
         launcher.onShow = { [weak self] in
             self?.appIndex.refreshLastUsedIfStale()
             self?.snippetStore.reloadIfChanged()      // 파일을 손으로 고쳤으면 다시 읽기
+            self?.scriptStore.reloadIfChanged()       // 폴더 감시가 못 보는 변경(제자리 편집·링크 다시 연결)
         }
         launcher.onPasteDenied = { [weak self] in self?.explainAccessibility(for: .paste) }
         launcher.onWindowAction = { [weak self] a in self?.runWindowAction(a) }
@@ -116,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
 
     private func setupClipboard() {
         do {
-            let store = try ClipStore(baseDir: ClipStore.defaultBaseDir)
+            let store = try ClipStore.openRecovering(baseDir: ClipStore.defaultBaseDir)
             let monitor = ClipboardMonitor(store: store)
             monitor.isPaused = UserDefaults.standard.bool(forKey: Self.clipboardPausedKey)
             let d = UserDefaults.standard
@@ -156,8 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
         }
         alert.addButton(withTitle: L("access.open_settings"))
         alert.addButton(withTitle: L("common.later"))
-        NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn {
+        if runAlert(alert) == .alertFirstButtonReturn {
             Paster.requestAccessibility()
             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
                 NSWorkspace.shared.open(url)
@@ -176,6 +179,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
             explainAccessibility(for: .window)
         }
     }
+
+    /// 녹화 중에 창 관리 앱이 켜지거나 꺼져서, 녹화가 끝나면 창 단축키를 다시 정해야 함
+    private var windowHotKeysStale = false
 
     private var windowHotKeysEnabled: Bool { !UserDefaults.standard.bool(forKey: Self.windowHotKeysOffKey) }
 
@@ -214,8 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
         alert.messageText = L("window.conflict.title", ["total": total, "n": n])
         alert.informativeText = L(rectangleRunning ? "window.conflict.rectangle" : "window.conflict.other")
             + "\n\n" + L("window.conflict.list", ["list": windowConflicts.map { "\($0.defaultHotKey.display) \($0.title)" }.joined(separator: ", ")])
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        _ = runAlert(alert)
     }
 
     @objc private func toggleWindowHotKeys() {
@@ -294,6 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
             return
         }
         let previous = hotKeys.current[slot]
+        let previousShared = hotKeys.isShared(slot)
         var result = hotKeys.register(spec, for: slot)
         if case .failure(.taken) = result, SystemShortcuts.isDisabledSystemShortcut(spec) {
             // 꺼진 시스템 단축키(⌘Space 등): 시스템은 가로채지 않지만 Carbon이 독점을 거부 → 공유로 등록
@@ -320,11 +326,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
                 alert.informativeText = error == .taken
                     ? L("hotkey.unavailable.taken")
                     : L("hotkey.unavailable.failed", ["error": error])
-                NSApp.activate(ignoringOtherApps: true)
-                alert.runModal()
+                _ = runAlert(alert)
             }
-            // 실패했으면 이전 단축키로 되돌린다.
-            if let previous, previous != spec { _ = hotKeys.register(previous, for: slot) }
+            // 실패했으면 이전 단축키로 되돌린다. 공유로 걸려 있던 것(Spotlight를 끈 ⌘Space)은 공유로 — 독점으로는 다시 안 걸린다.
+            if let previous, hotKeys.current[slot] != previous {
+                if case .failure(let e) = hotKeys.register(previous, for: slot, shared: previousShared) {
+                    log.error("hotkey restore failed: \(previous.display, privacy: .public) \(String(describing: e), privacy: .public)")
+                }
+            }
         }
         rebuildMenu()
     }
@@ -335,8 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
         alert.informativeText = L("spotlight.body")
         alert.addButton(withTitle: L("common.open_settings"))
         alert.addButton(withTitle: L("common.close"))
-        NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn {
+        if runAlert(alert) == .alertFirstButtonReturn {
             SystemShortcuts.openKeyboardShortcutsSettings()
         }
     }
@@ -594,8 +602,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
             let alert = NSAlert()
             alert.messageText = L("login.failed.title")
             alert.informativeText = L("login.failed.body")
-            NSApp.activate(ignoringOtherApps: true)
-            alert.runModal()
+            _ = runAlert(alert)
         }
         rebuildMenu()
     }
@@ -616,8 +623,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
         alert.addButton(withTitle: L("clip.clear.button"))
         alert.addButton(withTitle: L("common.cancel"))
         alert.buttons.first?.hasDestructiveAction = true
-        NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn { store.clearAll() }
+        if runAlert(alert) == .alertFirstButtonReturn { store.clearAll() }
         syncSettings()
     }
 
@@ -638,7 +644,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
     private func openSettings(_ tab: SettingsWindowController.Tab) {
         if settingsWindow == nil {
             settingsWindow = SettingsWindowController(model: settingsModel, snippets: snippetStore)
-            settingsWindow?.onClose = { [weak self] in self?.hotKeys.resumeAll() }    // 녹화 중에 닫아도 단축키 복구
+            settingsWindow?.onClose = { [weak self] in self?.resumeHotKeys() }    // 녹화 중에 닫아도 단축키 복구
         }
         snippetStore.reloadIfChanged()
         syncSettings()
@@ -697,7 +703,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
     }
 
     func setHotKeyRecording(_ on: Bool) {
-        if on { hotKeys.suspendAll() } else { hotKeys.resumeAll(); rebuildMenu() }
+        if on { hotKeys.suspendAll() } else { resumeHotKeys(); rebuildMenu() }
+    }
+
+    /// 쉬던 단축키를 되살린다. 쉬는 사이 다른 창 관리 앱이 켜지거나 꺼졌으면 창 단축키를 다시 정한다.
+    private func resumeHotKeys() {
+        hotKeys.resumeAll()
+        if windowHotKeysStale {
+            windowHotKeysStale = false
+            registerWindowHotKeys(userInitiated: false)
+        }
     }
 
     func setLoginItem(_ on: Bool) {
@@ -769,11 +784,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
         return slot.windowAction?.title ?? "?"
     }
 
+    /// 경고창은 앞으로 가져와 띄우고, 닫으면 원래 앱에게 돌려준다(창 없는 휙이 활성 앱으로 남으면 다음 붙여넣기 ⌘V·창 명령이 휙에게 가서 사라진다).
+    /// 설정 창이 열려 있으면 그대로 둔다.
+    private func runAlert(_ alert: NSAlert) -> NSApplication.ModalResponse {
+        NSApp.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        if settingsWindow?.window?.isVisible != true {
+            DispatchQueue.main.async { NSApp.deactivate() }
+        }
+        return response
+    }
+
     private func warnHotKey(_ spec: HotKeySpec, _ why: String) {
         let alert = NSAlert()
         alert.messageText = L("hotkey.unavailable.title", ["key": spec.display])
         alert.informativeText = L("hotkey.choose_other", ["why": why])
-        if let w = settingsWindow?.window, w.isVisible { alert.beginSheetModal(for: w) } else { alert.runModal() }
+        if let w = settingsWindow?.window, w.isVisible { alert.beginSheetModal(for: w) } else { _ = runAlert(alert) }
     }
 
     /// Dock 없는 앱이라 메뉴 막대는 안 보이지만, 메인 메뉴가 있어야 글 칸에서 ⌘C·⌘V·⌘A·⌘Z가 동작한다

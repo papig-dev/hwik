@@ -70,6 +70,9 @@ final class HotKeyCenter {
         return .success(())
     }
 
+    /// 공유로 등록돼 있는지(꺼진 시스템 단축키). 실패한 뒤 이전 단축키를 같은 방식으로 되돌릴 때 쓴다.
+    func isShared(_ slot: Slot) -> Bool { sharedSlots.contains(slot) }
+
     func unregister(_ slot: Slot) {
         if let ref = refs[slot] { UnregisterEventHotKey(ref) }
         refs[slot] = nil

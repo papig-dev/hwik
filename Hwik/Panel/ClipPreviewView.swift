@@ -122,14 +122,16 @@ final class ClipPreviewView: NSView {
         case .text:
             imageView.isHidden = true
             textScroll.isHidden = false
-            let looksLikeCode = clip.text.contains("\n") && clip.text.range(of: #"[{};=<>$]|^\s{2,}"#, options: .regularExpression) != nil
+            // 보여 줄 앞부분만 검사한다(큰 글 전체에 정규식을 돌리면 선택할 때마다 멈춤)
+            let head = clip.text.prefix(20_000)
+            let looksLikeCode = head.contains("\n") && head.range(of: #"[{};=<>$]|^\s{2,}"#, options: .regularExpression) != nil
             let font: NSFont = looksLikeCode ? .monospacedSystemFont(ofSize: 12, weight: .regular) : .systemFont(ofSize: 13)
-            let shown = clip.text.count > 20_000 ? String(clip.text.prefix(20_000)) + "\n…" : clip.text
+            let shown = head.endIndex < clip.text.endIndex ? String(head) + "\n…" : clip.text
             textView.textStorage?.setAttributedString(NSAttributedString(string: shown, attributes: [
                 .font: font, .foregroundColor: NSColor.labelColor,
             ]))
             refitText()
-            let lines = clip.text.split(whereSeparator: \.isNewline).count
+            let lines = ClipResults.lineCount(clip.text)
             rows.append((L("preview.content"), Self.charsAndLines(clip.text.count, max(lines, 1))))
         case .image:
             textScroll.isHidden = true

@@ -83,8 +83,28 @@ final class ClipboardTests: XCTestCase {
         let c = try XCTUnwrap(s.add(kind: .image, text: "이미지 4×3", hashData: png, imagePNG: png, sourceName: nil, sourceBundle: nil))
         let url = try XCTUnwrap(s.imageURL(c))
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertNotNil(IconCache.shared.thumbnail(forImage: url.path), "목록 썸네일(줄여 읽기)")
         s.delete(id: c.id)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "삭제하면 파일도")
+    }
+
+    func testImageBytesCapDropsOldestUnpinned() throws {
+        let s = try makeStore()
+        let png = Self.samplePNG()
+        s.limits.maxImageBytes = Int64(png.count * 2)      // 이미지 두 장까지
+        var ids: [Int64] = []
+        for i in 0..<4 {
+            clock += 1
+            // 내용이 달라야 다른 기록·파일(해시) — 같은 그림에 다른 해시 데이터
+            let c = try XCTUnwrap(s.add(kind: .image, text: "이미지 \(i)", hashData: Data("img\(i)".utf8), imagePNG: png,
+                                        sourceName: nil, sourceBundle: nil))
+            ids.append(c.id)
+            if i == 0 { s.togglePin(id: c.id) }             // 고정은 상한에 안 셈
+        }
+        let left = Set(s.recent().map(\.id))
+        XCTAssertEqual(left, [ids[0], ids[2], ids[3]], "고정 + 최근 두 장만 남음")
+        let files = try FileManager.default.contentsOfDirectory(atPath: s.imagesDir.path)
+        XCTAssertEqual(files.count, 3, "지운 기록의 파일도 지움")
     }
 
     func testReopenKeepsHistory() throws {
@@ -178,6 +198,34 @@ final class ClipboardTests: XCTestCase {
     }
 
     // MARK: 결과 줄
+
+    func testCorruptDatabaseIsMovedAsideAndRecreated() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data("this is not a database at all, just junk bytes".utf8).write(to: dir.appendingPathComponent("clips.sqlite"))
+        let s = try ClipStore.openRecovering(baseDir: dir)
+        XCTAssertNotNil(s.add(kind: .text, text: "다시 기록", hashData: Data("r".utf8), sourceName: nil, sourceBundle: nil))
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        XCTAssertTrue(names.contains { $0.hasPrefix("clips.sqlite.corrupt-") }, "망가진 파일은 지우지 않고 남김")
+    }
+
+    func testTextWithNULAndLargeTextInList() throws {
+        let s = try makeStore()
+        let nul = "앞\u{0}뒤"
+        let c = try XCTUnwrap(s.add(kind: .text, text: nul, hashData: Data(nul.utf8), sourceName: nil, sourceBundle: nil))
+        XCTAssertEqual(s.clip(id: c.id)?.text, nul, "NUL 뒤가 잘리지 않음")
+        let nulLines = "a\u{0}\nb\nc"
+        let n = try XCTUnwrap(s.add(kind: .text, text: nulLines, hashData: Data(nulLines.utf8), sourceName: nil, sourceBundle: nil))
+        let listedNul = try XCTUnwrap(s.recent().first { $0.id == n.id })
+        XCTAssertEqual(ClipResults.title(listedNul), ClipResults.title(n), "목록 줄도 NUL에서 안 잘림")
+        let big = "첫 줄\n" + String(repeating: "가나다라\n", count: 50_000) + "\n\n"
+        let b = try XCTUnwrap(s.add(kind: .text, text: big, hashData: Data(big.utf8), sourceName: nil, sourceBundle: nil))
+        let listed = try XCTUnwrap(s.recent().first { $0.id == b.id })
+        XCTAssertLessThanOrEqual(listed.text.count, ClipStore.listPrefix, "목록은 앞부분만 읽음")
+        XCTAssertEqual(listed.lineCount, 50_001)
+        XCTAssertEqual(ClipResults.lineCount(big), 50_001, "DB와 같은 규칙")
+        XCTAssertEqual(ClipResults.title(listed), ClipResults.title(try XCTUnwrap(s.clip(id: b.id))))
+        XCTAssertEqual(s.clip(id: b.id)?.text, big, "붙여넣기용은 전체")
+    }
 
     func testResultTitles() throws {
         let s = try makeStore()

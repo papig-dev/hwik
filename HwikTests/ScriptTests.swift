@@ -109,6 +109,65 @@ final class ScriptTests: XCTestCase {
         XCTAssertEqual(run(try XCTUnwrap(ScriptCommand.parse(big, text: "")), nil).stdout.count, 300_000)
     }
 
+    func testRunnerCapsEndlessOutput() throws {
+        let flood = try write("flood.sh", "#!/bin/bash\nyes hwik\n")
+        let t0 = Date()
+        let out = run(try XCTUnwrap(ScriptCommand.parse(flood, text: "")), nil, timeout: 20)
+        XCTAssertTrue(out.truncated)
+        XCTAssertFalse(out.ok)
+        XCTAssertLessThanOrEqual(out.stdout.utf8.count, ScriptRunner.outputLimit)
+        XCTAssertLessThan(Date().timeIntervalSince(t0), 10, "상한에서 바로 멈춤(시간 제한까지 기다리지 않음)")
+    }
+
+    func testRunnerFinishesWhenBackgroundChildKeepsOutputOpen() throws {
+        // 자식이 출력을 물려받은 채 남아도 스크립트가 끝나면 끝(시간 초과가 아님)
+        let bg = try write("bg.sh", "#!/bin/bash\nsleep 30 &\necho done\n")
+        let t0 = Date()
+        let out = run(try XCTUnwrap(ScriptCommand.parse(bg, text: "")), nil, timeout: 10)
+        XCTAssertTrue(out.ok, out.errorLine)
+        XCTAssertEqual(out.stdout, "done\n")
+        XCTAssertLessThan(Date().timeIntervalSince(t0), 3)
+    }
+
+    func testBackgroundJobCanStillWriteAfterScriptEnds() throws {
+        // 끝난 뒤에 출력하는 백그라운드 작업이 SIGPIPE로 죽지 않아야 한다
+        let mark = dir.appendingPathComponent("survived")
+        let bg = try write("late.sh", "#!/bin/bash\n(sleep 1; echo late; echo late >&2; touch '\(mark.path)') &\necho ok\n")
+        XCTAssertTrue(run(try XCTUnwrap(ScriptCommand.parse(bg, text: "")), nil).ok)
+        let e = expectation(description: "background job finished")
+        func check(_ n: Int) {
+            if FileManager.default.fileExists(atPath: mark.path) { e.fulfill() }
+            else if n < 40 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { check(n + 1) } }
+        }
+        check(0)
+        wait(for: [e], timeout: 6)
+    }
+
+    func testStoreRewatchesRecreatedFolderAndCatchesInPlaceEdits() throws {
+        let sdir = dir.appendingPathComponent("scripts")
+        try FileManager.default.createDirectory(at: sdir, withIntermediateDirectories: true)
+        let store = ScriptStore(dir: sdir)
+        store.start()
+        XCTAssertTrue(store.scripts.isEmpty)
+        // 폴더를 지웠다 다시 만들고(dotfiles 다시 연결 등) 스크립트를 넣으면, 다시 실행하지 않아도 보인다
+        try FileManager.default.removeItem(at: sdir)
+        try FileManager.default.createDirectory(at: sdir, withIntermediateDirectories: true)
+        let u = sdir.appendingPathComponent("hello.sh")
+        try "#!/bin/bash\n# @hwik.title 안녕\necho hi\n".write(to: u, atomically: true, encoding: .utf8)
+        let seen = expectation(description: "reloaded after recreate")
+        func check() { if store.scripts.map(\.title) == ["안녕"] { seen.fulfill() } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: check) } }
+        check()
+        wait(for: [seen], timeout: 5)
+        // 제자리 편집(폴더 이벤트 없음)은 패널을 열 때 잡는다
+        let h = try FileHandle(forWritingTo: u)
+        try h.truncate(atOffset: 0)
+        h.write(Data("#!/bin/bash\n# @hwik.title 바뀜\necho hi\n".utf8))
+        try h.close()
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: u.path)
+        store.reloadIfChanged()
+        XCTAssertEqual(store.scripts.map(\.title), ["바뀜"])
+    }
+
     func testStoreLoadsAndSearchFindsScripts() throws {
         try write("k8s.sh", "#!/bin/bash\n# @hwik.title k8s 실습 VM 4칸 열기\n# @hwik.keyword k8s\n")
         try write(".hidden.sh", "#!/bin/bash\n")

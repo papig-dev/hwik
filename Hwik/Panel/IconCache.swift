@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import os
 
 /// 앱 아이콘 캐시. 색인 직후 백그라운드에서 미리 읽어 두어 첫 결과가 늦게 뜨지 않게 한다
@@ -21,8 +22,17 @@ final class IconCache {
     func thumbnail(forImage path: String) -> NSImage? {
         let key = "thumb:" + path as NSString
         if let hit = cache.object(forKey: key) { return hit }
-        guard let src = NSImage(contentsOfFile: path) else { return nil }
-        let img = Self.render(src, aspectFit: true)
+        // 원본(수 MB PNG)을 통째로 풀지 않고 ImageIO로 작게 줄여 읽는다
+        let opts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(Self.size.width * 2),
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, opts as CFDictionary)
+        else { return nil }
+        let img = Self.render(NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)), aspectFit: true)
         cache.setObject(img, forKey: key)
         return img
     }

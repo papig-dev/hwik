@@ -66,7 +66,14 @@ final class WindowManager {
 
     // MARK: 손쉬운 사용 API
 
+    /// 앞 앱이 멈춰 있으면 AX 호출 하나가 기본 약 6초씩 막힌다(창 명령 한 번에 여러 번 → 휙 전체가 멈춤).
+    /// 시스템 전체 요소에 걸면 휙의 모든 AX 호출에 적용된다.
+    private static let shortMessagingTimeout: Void = {
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.0)
+    }()
+
     static func focusedWindow(pid: pid_t) -> AXUIElement? {
+        _ = shortMessagingTimeout
         let app = AXUIElementCreateApplication(pid)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,

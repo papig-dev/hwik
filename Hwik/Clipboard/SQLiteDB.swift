@@ -9,7 +9,10 @@ final class SQLiteDB {
 
     struct DBError: Error, CustomStringConvertible {
         let message: String
+        var code: Int32 = SQLITE_ERROR
         var description: String { message }
+        /// 파일이 망가졌거나 DB가 아님(옆으로 치우고 새로 만들 대상). 잠김·디스크 가득 참은 아님.
+        var isCorrupt: Bool { code & 0xff == SQLITE_CORRUPT || code & 0xff == SQLITE_NOTADB }
     }
 
     struct Row {
@@ -19,7 +22,8 @@ final class SQLiteDB {
         func isNull(_ i: Int32) -> Bool { sqlite3_column_type(stmt, i) == SQLITE_NULL }
         func text(_ i: Int32) -> String? {
             guard let c = sqlite3_column_text(stmt, i) else { return nil }
-            return String(cString: c)
+            // 길이로 읽는다(String(cString:)은 글 속 NUL에서 잘림)
+            return String(decoding: UnsafeRawBufferPointer(start: c, count: Int(sqlite3_column_bytes(stmt, i))), as: UTF8.self)
         }
     }
 
@@ -28,11 +32,14 @@ final class SQLiteDB {
 
     init(path: String) throws {
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
-        guard sqlite3_open_v2(path, &db, flags, nil) == SQLITE_OK else {
+        let rc = sqlite3_open_v2(path, &db, flags, nil)
+        guard rc == SQLITE_OK else {
             let msg = db.map { String(cString: sqlite3_errmsg($0)) } ?? "open failed"
             sqlite3_close(db)
-            throw DBError(message: msg)
+            db = nil
+            throw DBError(message: msg, code: rc)
         }
+        sqlite3_busy_timeout(db, 2000)      // 다른 프로세스(개발 빌드 등)가 잠깐 쥐고 있어도 바로 실패하지 않게
         try exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")
     }
 
@@ -40,10 +47,11 @@ final class SQLiteDB {
 
     func exec(_ sql: String) throws {
         var err: UnsafeMutablePointer<CChar>?
-        guard sqlite3_exec(db, sql, nil, nil, &err) == SQLITE_OK else {
+        let rc = sqlite3_exec(db, sql, nil, nil, &err)
+        guard rc == SQLITE_OK else {
             let msg = err.map { String(cString: $0) } ?? "exec failed"
             sqlite3_free(err)
-            throw DBError(message: msg)
+            throw DBError(message: msg, code: rc)
         }
     }
 
@@ -75,7 +83,7 @@ final class SQLiteDB {
             switch a {
             case .int(let v): sqlite3_bind_int64(stmt, idx, v)
             case .double(let v): sqlite3_bind_double(stmt, idx, v)
-            case .text(let v): sqlite3_bind_text(stmt, idx, v, -1, Self.transient)
+            case .text(let v): sqlite3_bind_text(stmt, idx, v, Int32(v.utf8.count), Self.transient)   // 길이를 줘야 NUL 뒤도 저장
             case .null: sqlite3_bind_null(stmt, idx)
             }
         }
@@ -83,6 +91,7 @@ final class SQLiteDB {
     }
 
     private func lastError() -> DBError {
-        DBError(message: db.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown")
+        DBError(message: db.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown",
+                code: db.map { sqlite3_extended_errcode($0) } ?? SQLITE_ERROR)
     }
 }

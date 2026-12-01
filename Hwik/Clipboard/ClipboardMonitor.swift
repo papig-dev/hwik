@@ -36,6 +36,9 @@ final class ClipboardMonitor {
 
     static let maxTextBytes = 2_000_000
     static let maxImageBytes = 30_000_000
+    /// TIFF를 PNG로 바꿀 때의 한도(약 6K×6K). 넘으면 기록하지 않는다.
+    static let maxImagePixels = 36_000_000
+    static let maxTIFFBytes = 200_000_000
 
     let pasteboard: NSPasteboard
     let store: ClipStore
@@ -103,9 +106,10 @@ final class ClipboardMonitor {
         }
         // 2) 글자
         if let s = pasteboard.string(forType: .string) {
-            guard !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .skippedEmpty }
+            // 크기부터(아주 큰 글을 공백 검사로 통째 복사하지 않게). 빈 글 검사는 글자가 나오면 바로 멈춘다.
+            guard s.utf8.count <= Self.maxTextBytes else { return .skippedTooLarge }
+            guard s.unicodeScalars.contains(where: { !CharacterSet.whitespacesAndNewlines.contains($0) }) else { return .skippedEmpty }
             let data = Data(s.utf8)
-            guard data.count <= Self.maxTextBytes else { return .skippedTooLarge }
             store.add(kind: .text, text: s, hashData: data, sourceName: sourceName, sourceBundle: sourceBundle)
             return .saved(.text)
         }
@@ -124,7 +128,9 @@ final class ClipboardMonitor {
         if let png = pasteboard.data(forType: .png), let rep = NSBitmapImageRep(data: png) {
             return (png, rep.pixelsWide, rep.pixelsHigh)
         }
-        if let tiff = pasteboard.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff),
+        // TIFF만 주는 앱: PNG로 바꾸기 전에 크기부터 본다(아주 큰 그림을 메인 스레드에서 인코딩하느라 멈추지 않게)
+        if let tiff = pasteboard.data(forType: .tiff), tiff.count <= Self.maxTIFFBytes, let rep = NSBitmapImageRep(data: tiff),
+           rep.pixelsWide * rep.pixelsHigh <= Self.maxImagePixels,
            let png = rep.representation(using: .png, properties: [:]) {
             return (png, rep.pixelsWide, rep.pixelsHigh)
         }

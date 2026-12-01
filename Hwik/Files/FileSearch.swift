@@ -118,6 +118,7 @@ final class FileSearch: NSObject {
             let ms = (CACurrentMediaTime() - startedAt) * 1000
             log.info("spotlight \(q.resultCount) raw, \(hits.count) kept in \(ms, format: .fixed(precision: 0), privacy: .public) ms")
             stopQuery()     // 다 모았으면 실시간 갱신은 필요 없다
+            current = nil   // 끝난 질의는 같은 글자로 다시 찾을 수 있게(휴지통으로 옮긴 뒤·⌘K에서 돌아올 때 새 결과가 와야 함)
         }
         onResults?(req, hits)
     }

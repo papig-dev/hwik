@@ -21,6 +21,8 @@ final class ClipStore {
         /// 고정한 시각. 고정 항목은 맨 위(고정한 순서대로)이고 개수·기간 제한·모두 지우기에서 빠진다.
         var pinnedAt: Date? = nil
         var isPinned: Bool { pinnedAt != nil }
+        /// 목록용으로 읽은 기록(recent)은 본문 앞부분만 들고 줄 수는 DB에서 센 값을 갖는다. nil이면 text가 전체 본문.
+        var lineCount: Int? = nil
 
         var filePaths: [String] { kind == .files ? text.components(separatedBy: "\n").filter { !$0.isEmpty } : [] }
     }
@@ -28,6 +30,8 @@ final class ClipStore {
     struct Limits {
         var maxCount = 1000
         var maxAgeDays: Double = 90
+        /// 고정하지 않은 이미지 파일의 합계 상한. 넘으면 오래 안 쓴 이미지 기록부터 지운다(스크린샷을 많이 복사해도 디스크가 끝없이 차지 않게).
+        var maxImageBytes: Int64 = 500_000_000
     }
 
     let baseDir: URL
@@ -66,6 +70,27 @@ final class ClipStore {
         try migrate()
     }
 
+    /// 열기. 파일이 망가졌으면(DB가 아님·손상) 옆으로 치워 두고 새로 만든다 — 그대로 두면 실행할 때마다 기록이 조용히 꺼진다.
+    /// 잠김·디스크 가득 참 같은 오류는 파일을 건드리지 않고 그대로 던진다.
+    static func openRecovering(baseDir: URL, now: @escaping () -> Date = Date.init) throws -> ClipStore {
+        do {
+            return try ClipStore(baseDir: baseDir, now: now)
+        } catch let e as SQLiteDB.DBError where e.isCorrupt {
+            let fm = FileManager.default
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "yyyyMMdd-HHmmss"
+            let stamp = f.string(from: now())
+            let path = baseDir.appendingPathComponent("clips.sqlite").path
+            for suffix in ["", "-wal", "-shm"] where fm.fileExists(atPath: path + suffix) {
+                try fm.moveItem(atPath: path + suffix, toPath: "\(path).corrupt-\(stamp)\(suffix)")
+            }
+            Logger(subsystem: "dev.papig.hwik", category: "clips")
+                .error("clips.sqlite was corrupt (\(e.message, privacy: .public)), moved aside as clips.sqlite.corrupt-\(stamp, privacy: .public)")
+            return try ClipStore(baseDir: baseDir, now: now)
+        }
+    }
+
     /// 예전 파일에 없는 열 추가(M2 첫 버전 → 핀)
     private func migrate() throws {
         var cols = Set<String>()
@@ -92,12 +117,14 @@ final class ClipStore {
         let h = Self.hash(kind: kind, data: hashData)
         let t = now().timeIntervalSince1970
         var imageFile: String?
+        var wroteImage = false
         if let png = imagePNG {
             let name = "\(h).png"
             let url = imagesDir.appendingPathComponent(name)
             if !FileManager.default.fileExists(atPath: url.path) {
                 do {
                     try png.write(to: url, options: .atomic)
+                    wroteImage = true
                     try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
                 } catch {
                     log.error("image write failed: \(error.localizedDescription, privacy: .public)")
@@ -115,10 +142,12 @@ final class ClipStore {
                 """, [.text(kind.rawValue), .text(text), .text(h), .double(t), .double(t),
                       sourceName.map { .text($0) } ?? .null, sourceBundle.map { .text($0) } ?? .null,
                       imageFile.map { .text($0) } ?? .null])
-            prune()
+            prune(images: imagePNG != nil)
             return clip(hash: h)
         } catch {
             log.error("add failed: \(error.localizedDescription, privacy: .public)")
+            // 방금 쓴 이미지 파일이 기록 없이 남지 않게(디스크 가득 참 등)
+            if wroteImage, let imageFile { removeImage(imageFile) }
             return nil
         }
     }
@@ -127,14 +156,14 @@ final class ClipStore {
     func recent(matching query: String = "", limit: Int = 100) -> [Clip] {
         let q = query.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespaces)
         var out: [Clip] = []
-        let cols = Self.columns
+        let cols = Self.listColumns
         do {
             if q.isEmpty {
-                try db.query("SELECT \(cols) FROM clips ORDER BY \(Self.order) LIMIT ?", [.int(Int64(limit))]) { out.append(Self.row($0)) }
+                try db.query("SELECT \(cols) FROM clips ORDER BY \(Self.order) LIMIT ?", [.int(Int64(limit))]) { out.append(Self.row($0, listed: true)) }
             } else {
                 // LIKE는 ASCII만 대소문자를 무시하므로 instr(lower())로. 한글은 대소문자가 없다.
                 try db.query("SELECT \(cols) FROM clips WHERE instr(lower(text), lower(?)) > 0 ORDER BY \(Self.order) LIMIT ?",
-                             [.text(q), .int(Int64(limit))]) { out.append(Self.row($0)) }
+                             [.text(q), .int(Int64(limit))]) { out.append(Self.row($0, listed: true)) }
             }
         } catch {
             log.error("query failed: \(error.localizedDescription, privacy: .public)")
@@ -154,6 +183,19 @@ final class ClipStore {
     /// 고정 항목 먼저(고정한 순서), 나머지는 최근 순
     private static let order = "(pinned_at IS NULL), pinned_at ASC, last_used DESC, id DESC"
     private static let columns = "id, kind, text, hash, created, last_used, source_name, source_bundle, image_file, pinned_at"
+    /// 목록용: 큰 글(최대 2MB)을 입력할 때마다 통째로 읽지 않게 앞부분만, 줄 수는 SQLite가 센다(앞뒤 공백 줄 제외 — lineCount와 같은 규칙).
+    /// 붙여넣기·미리보기는 clip(id:)로 전체를 다시 읽는다.
+    static let listPrefix = 4000
+    /// NUL이 든 글은 SQLite 글자 함수(substr·length)가 NUL에서 멈추므로 통째로 읽고 줄 수는 Swift가 센다(드묾).
+    private static let listColumns = """
+        id, kind,
+        CASE WHEN kind = 'text' AND instr(CAST(text AS BLOB), x'00') = 0 THEN substr(text, 1, \(listPrefix)) ELSE text END,
+        hash, created, last_used, source_name, source_bundle, image_file, pinned_at,
+        CASE WHEN kind = 'text' AND instr(CAST(text AS BLOB), x'00') = 0 THEN
+          CASE WHEN trim(text, char(10, 13, 32, 9)) = '' THEN 0
+          ELSE length(trim(text, char(10, 13, 32, 9))) - length(replace(trim(text, char(10, 13, 32, 9)), char(10), '')) + 1 END
+        END
+        """
 
     /// 고정/해제. 반환값 = 바뀐 뒤 고정 상태
     @discardableResult
@@ -196,7 +238,9 @@ final class ClipStore {
     }
 
     /// 개수·기간 제한을 넘은 오래된 항목 삭제(이미지 파일도)
-    func prune() {
+    /// images: 이미지 용량 상한도 본다(이미지를 넣을 때·시작할 때만 — 파일 크기를 하나씩 읽으므로)
+    func prune(images: Bool = true) {
+        defer { if images { pruneImages() } }
         let cutoff = now().timeIntervalSince1970 - limits.maxAgeDays * 86_400
         var doomed: [(Int64, String?)] = []
         try? db.query("""
@@ -208,6 +252,23 @@ final class ClipStore {
         for (id, file) in doomed {
             _ = try? db.run("DELETE FROM clips WHERE id = ?", [.int(id)])
             if let file { removeImage(file) }
+        }
+    }
+
+    /// 고정하지 않은 이미지를 최근 순으로 더해 가다 상한을 넘는 것부터 지운다. 맨 위(방금 복사한) 하나는 남긴다.
+    private func pruneImages() {
+        var rows: [(Int64, String)] = []
+        try? db.query("""
+            SELECT id, image_file FROM clips WHERE pinned_at IS NULL AND image_file IS NOT NULL
+            ORDER BY last_used DESC, id DESC
+            """) { r in if let f = r.text(1) { rows.append((r.int(0), f)) } }
+        var total: Int64 = 0
+        for (i, (id, file)) in rows.enumerated() {
+            let size = (try? FileManager.default.attributesOfItem(atPath: imagesDir.appendingPathComponent(file).path))?[.size] as? Int64 ?? 0
+            total += size
+            guard i > 0, total > limits.maxImageBytes else { continue }
+            _ = try? db.run("DELETE FROM clips WHERE id = ?", [.int(id)])
+            removeImage(file)
         }
     }
 
@@ -230,10 +291,11 @@ final class ClipStore {
         return c
     }
 
-    private static func row(_ r: SQLiteDB.Row) -> Clip {
+    private static func row(_ r: SQLiteDB.Row, listed: Bool = false) -> Clip {
         Clip(id: r.int(0), kind: Kind(rawValue: r.text(1) ?? "") ?? .text, text: r.text(2) ?? "", hash: r.text(3) ?? "",
              created: Date(timeIntervalSince1970: r.double(4)), lastUsed: Date(timeIntervalSince1970: r.double(5)),
              sourceName: r.text(6), sourceBundle: r.text(7), imageFile: r.text(8),
-             pinnedAt: r.isNull(9) ? nil : Date(timeIntervalSince1970: r.double(9)))
+             pinnedAt: r.isNull(9) ? nil : Date(timeIntervalSince1970: r.double(9)),
+             lineCount: listed && !r.isNull(10) ? Int(r.int(10)) : nil)
     }
 }

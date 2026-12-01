@@ -43,9 +43,12 @@ final class SnippetStore: ObservableObject {
         }
         do {
             let data = try Data(contentsOf: fileURL)
-            snippets = try JSONDecoder().decode(FileFormat.self, from: data).snippets
+            let decoded = try JSONDecoder().decode(FileFormat.self, from: data).snippets
+            snippets = Self.uniqueIDs(decoded)
             loadedModDate = modDate
             brokenFileOnDisk = false
+            // 겹친 id를 바꿨으면 바로 저장해 둔다(안 그러면 다시 읽을 때마다 새 id라 선택·사용 기록이 안 붙는다)
+            if snippets.map(\.id) != decoded.map(\.id) { save() }
         } catch {
             // 망가진 파일은 덮어쓰지 않는다(손으로 고치다 생긴 실수일 수 있음). 그대로 두고 빈 목록으로.
             log.error("snippets.json unreadable: \(error.localizedDescription, privacy: .public)")
@@ -60,8 +63,26 @@ final class SnippetStore: ObservableObject {
         load(seed: [])
     }
 
+    /// 손으로 항목을 복사해 id까지 겹치면 뒤의 것에 새 id(겹친 채면 지우기는 둘 다 지우고 고치기는 앞의 것을 고친다)
+    static func uniqueIDs(_ list: [Snippet]) -> [Snippet] {
+        var seen = Set<UUID>()
+        return list.map { s in
+            var s = s
+            if !seen.insert(s.id).inserted { s.id = UUID() }
+            seen.insert(s.id)
+            return s
+        }
+    }
+
+    /// 실제로 쓸 파일: 심볼릭 링크(dotfiles 등)면 가리키는 파일에 쓴다 — 원자적 저장이 링크를 일반 파일로 바꾸지 않게
+    private var writeURL: URL {
+        guard let dest = try? FileManager.default.destinationOfSymbolicLink(atPath: fileURL.path) else { return fileURL }
+        return URL(fileURLWithPath: dest, relativeTo: fileURL.deletingLastPathComponent()).standardizedFileURL
+    }
+
+    /// 실제 파일의 수정 시각(링크면 가리키는 파일 — 링크 자체의 시각은 바뀌지 않는다)
     private var modDate: Date? {
-        (try? FileManager.default.attributesOfItem(atPath: fileURL.path))?[.modificationDate] as? Date
+        (try? FileManager.default.attributesOfItem(atPath: writeURL.path))?[.modificationDate] as? Date
     }
 
     func snippet(id: UUID) -> Snippet? { snippets.first { $0.id == id } }
@@ -91,27 +112,33 @@ final class SnippetStore: ObservableObject {
         return snippets.first { $0.id != s.id && $0.trimmedKeyword.caseInsensitiveCompare(k) == .orderedSame }
     }
 
-    /// 망가진 파일을 snippets.broken-<시각>.json으로 옮긴다
-    private func backUpBrokenFile() throws {
+    /// 지금 파일을 snippets.<what>-<시각>.json으로 남긴다(broken: 망가진 파일, conflict: 바깥에서 고친 뒤 아직 안 읽은 파일)
+    private func backUpFile(_ what: String) throws {
         let f = DateFormatter()
         f.dateFormat = "yyyyMMdd-HHmmss"
         f.locale = Locale(identifier: "en_US_POSIX")
         let backup = fileURL.deletingLastPathComponent()
-            .appendingPathComponent("\(fileURL.deletingPathExtension().lastPathComponent).broken-\(f.string(from: Date())).json")
-        try FileManager.default.moveItem(at: fileURL, to: backup)
-        log.error("broken snippets file kept at \(backup.path, privacy: .public)")
+            .appendingPathComponent("\(fileURL.deletingPathExtension().lastPathComponent).\(what)-\(f.string(from: Date())).json")
+        try FileManager.default.copyItem(at: writeURL, to: backup)
+        log.error("snippets file kept at \(backup.path, privacy: .public) (\(what, privacy: .public))")
     }
 
     private func save() {
         do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if brokenFileOnDisk, FileManager.default.fileExists(atPath: fileURL.path) {
-                try backUpBrokenFile()
+            let target = writeURL
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: target.path) {
+                if brokenFileOnDisk {
+                    try backUpFile("broken")
+                } else if modDate != loadedModDate {
+                    // 설정 창이 열린 사이 파일을 손으로 고쳤다 → 덮어쓰기 전에 그 내용을 남긴다
+                    try backUpFile("conflict")
+                }
             }
             brokenFileOnDisk = false
             let enc = JSONEncoder()
             enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-            try enc.encode(FileFormat(snippets: snippets)).write(to: fileURL, options: .atomic)
+            try enc.encode(FileFormat(snippets: snippets)).write(to: target, options: .atomic)
             loadedModDate = modDate
         } catch {
             log.error("snippets save failed: \(error.localizedDescription, privacy: .public)")

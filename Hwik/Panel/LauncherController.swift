@@ -55,6 +55,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
     /// 권한이 없는 보호 폴더(nil = 아직 확인 전). 앱 실행 중 처음 파일 검색할 때 한 번 확인한다.
     private var foldersWithoutAccess: [URL]?
     private var probingAccess = false
+    private var accessCheckedThisShow = false
     private let log = Logger(subsystem: "dev.papig.hwik", category: "panel")
     private var showStartedAt: CFTimeInterval = 0
     private var lastQuery = ""
@@ -209,6 +210,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
     func show(trigger: CFTimeInterval = CACurrentMediaTime(), query: String = "", mode: Mode = .search) {
         showStartedAt = trigger
         onShow?()
+        accessCheckedThisShow = false
         modeStack = []
         setMode(mode)
         field.stringValue = query
@@ -281,6 +283,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
         if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible { QLPreviewPanel.shared().orderOut(nil) }
         fileSearch.cancel()
         awaitingFiles = nil
+        scriptListToken += 1
         panel.orderOut(nil)
         log.info("hidden: \(reason, privacy: .public)")
     }
@@ -364,6 +367,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
     private func updateResults(_ text: String) {
         guard text != lastQuery else { return }
         lastQuery = text
+        scriptListToken += 1        // 입력·모드가 바뀌면 아직 오는 중인 목록 스크립트 결과는 버린다
         let t0 = CACurrentMediaTime()
         var results: [SearchResult] = []
         var headerText: String?
@@ -524,6 +528,8 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
 
     private func runScript(_ s: ScriptCommand, argument: String?) {
         hide(reason: "script")
+        // 붙여넣을 앱: 패널은 앞 앱을 바꾸지 않으므로 지금 맨 앞 앱. 끝날 때(최대 30초 뒤) 다른 앱이면 붙여넣지 않는다.
+        let target = NSWorkspace.shared.frontmostApplication?.processIdentifier
         ScriptRunner.shared.run(s, argument: argument) { [weak self] out in
             guard out.ok else {
                 Toast.shared.show(L("toast.script_failed", ["title": s.title, "error": out.errorLine]), symbol: "exclamationmark.triangle.fill")
@@ -540,14 +546,23 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
             case .paste:
                 guard !text.isEmpty else { return }
                 FileOps.copyText(text)
-                if Paster.canPaste { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { Paster.sendCommandV() } }
-                else { self?.onPasteDenied?() }
+                let stillThere = NSWorkspace.shared.frontmostApplication?.processIdentifier == target && self?.panel.isVisible != true
+                if !stillThere {
+                    // 그 사이 다른 앱으로 갔거나 휙을 다시 열었다 → 엉뚱한 곳에 붙이지 않고 복사만
+                    Toast.shared.show(L("toast.script_copied_not_pasted", ["title": s.title]), symbol: "doc.on.clipboard.fill")
+                } else if Paster.canPaste {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { Paster.sendCommandV() }
+                } else {
+                    self?.onPasteDenied?()
+                }
             }
         }
     }
 
     /// 목록 스크립트: 입력마다 다시 실행(이전 실행은 멈춤), Alfred JSON을 결과 줄로
     private var scriptListToken = 0
+    /// 스니펫 붙여넣기 뒤 돌려놓을 원래 클립보드와, 그때 스니펫을 넣은 changeCount
+    private var pendingSnippetRestore: (items: [NSPasteboardItem], changeCount: Int)?
     private func runScriptList(_ s: ScriptCommand, query: String) {
         scriptListToken += 1
         let token = scriptListToken
@@ -663,15 +678,18 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
         checkFolderAccessOnce()
     }
 
-    /// 처음 파일 검색할 때 보호 폴더를 읽어 본다(필요하면 macOS 허락 창). 끝나면 같은 검색을 다시 해 빠졌던 파일을 채운다.
+    /// 패널을 열고 처음 파일 검색할 때 보호 폴더를 읽어 본다(처음엔 macOS 허락 창). 결과가 바뀌었으면 같은 검색을 다시 해 빠졌던 파일을 채운다.
+    /// 패널을 열 때마다 다시 확인한다: 나중에 설정에서 허용하거나 뺀 것도 다시 실행하지 않고 반영.
     private func checkFolderAccessOnce() {
-        guard foldersWithoutAccess == nil, !probingAccess else { return }
+        guard !accessCheckedThisShow, !probingAccess else { return }
         probingAccess = true
         FileAccess.probe { [weak self] missing in
             guard let self else { return }
             self.probingAccess = false
+            self.accessCheckedThisShow = true
+            let changed = missing != self.foldersWithoutAccess
             self.foldersWithoutAccess = missing
-            guard self.panel.isVisible else { return }
+            guard changed, self.panel.isVisible else { return }
             self.fileSearch.cancel()
             self.lastQuery = "\u{0}"
             self.updateResults(self.currentText)
@@ -883,6 +901,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
                 Toast.shared.show(L("toast.trashed", ["file": url.lastPathComponent]), symbol: "trash.fill")
                 guard let self, self.panel.isVisible else { return }
                 // 동작 목록에서 지웠으면 파일 목록으로 돌아가고, 목록을 새로 받는다
+                self.fileSearch.cancel()        // 아직 모으는 중인 같은 질의라도 새로 돌린다
                 if case .fileActions = self.mode { self.popMode() }
                 self.lastQuery = "\u{0}"
                 self.updateResults(self.currentText)
@@ -1008,7 +1027,10 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
     private func pasteSnippet(_ id: UUID, intoApp: Bool) {
         guard let s = snippetStore?.snippet(id: id) else { return }
         let pb = NSPasteboard.general
-        let exp = SnippetExpander.expand(s.text, clipboard: pb.string(forType: .string))
+        // 앞 스니펫을 아직 돌려놓기 전이면(빠르게 두 번) 지금 클립보드는 앞 스니펫이다 → 처음 비켜 둔 원래 것을 쓴다
+        let pending = pendingSnippetRestore.flatMap { pb.changeCount == $0.changeCount ? $0.items : nil }
+        let original = pending.map { $0.first?.string(forType: .string) } ?? pb.string(forType: .string)
+        let exp = SnippetExpander.expand(s.text, clipboard: original)
         hide(reason: intoApp ? "snippet" : "snippet-copy")
         guard intoApp else {
             FileOps.copyText(exp.text)
@@ -1020,17 +1042,19 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
             onPasteDenied?()
             return
         }
-        let saved = PasteboardSnapshot.take(pb)
+        let saved = pending ?? PasteboardSnapshot.take(pb)
         pb.clearContents()
         pb.setString(exp.text, forType: .string)
         pb.setData(Data(), forType: ClipboardMonitor.internalType)      // 스니펫은 클립보드 기록에 남기지 않는다
         let ours = pb.changeCount
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+        pendingSnippetRestore = (saved, ours)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
             Paster.sendCommandV()
             if let back = exp.cursorBack { Paster.sendLeftArrow(count: back) }
             // 앞 앱이 붙여넣기를 마칠 시간을 두고 돌려놓는다. 그 사이 누가 클립보드를 바꿨으면 건드리지 않는다.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
                 if pb.changeCount == ours { PasteboardSnapshot.restore(saved, to: pb) }
+                if self?.pendingSnippetRestore?.changeCount == ours { self?.pendingSnippetRestore = nil }
             }
         }
     }

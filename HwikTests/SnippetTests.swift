@@ -93,6 +93,55 @@ final class SnippetStoreTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "{ broken")
     }
 
+    func testSaveKeepsOutsideEditMadeWhileOpen() throws {
+        let url = dir.appendingPathComponent("snippets.json")
+        let store = SnippetStore(fileURL: url)
+        store.load(seed: [Snippet(name: "a", text: "1")])
+        // 설정 창이 열린 사이 손으로 고침(아직 다시 읽지 않음) → 설정 창에서 저장
+        try #"{"snippets":[{"name":"hand","text":"2"}]}"#.write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: url.path)
+        store.add(Snippet(name: "b", text: "3"))
+        let kept = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("snippets.conflict-") }
+        XCTAssertEqual(kept.count, 1, "덮어쓰기 전에 손으로 고친 파일을 남김")
+        XCTAssertTrue(try String(contentsOf: dir.appendingPathComponent(kept[0]), encoding: .utf8).contains("hand"))
+        // 평소 저장은 백업을 만들지 않음
+        store.add(Snippet(name: "c", text: "4"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.contains(".conflict-") }.count, 1)
+    }
+
+    func testSaveFollowsSymlink() throws {
+        let real = dir.appendingPathComponent("dotfiles/snippets.json")
+        try FileManager.default.createDirectory(at: real.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try #"{"snippets":[]}"#.write(to: real, atomically: true, encoding: .utf8)
+        let link = dir.appendingPathComponent("snippets.json")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let store = SnippetStore(fileURL: link)
+        store.load()
+        store.add(Snippet(name: "linked", text: "x"))
+        XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: link.path), "링크는 링크로 남음")
+        XCTAssertTrue(try String(contentsOf: real, encoding: .utf8).contains("linked"), "가리키는 파일에 저장")
+        // 링크 너머 파일을 바깥에서 고치면 알아챈다(링크 자체의 시각은 안 바뀜)
+        try #"{"snippets":[{"name":"pulled","text":"y"}]}"#.write(to: real, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: real.path)
+        store.reloadIfChanged()
+        XCTAssertEqual(store.snippets.map(\.name), ["pulled"])
+    }
+
+    func testDuplicateIDsGetSeparated() throws {
+        let url = dir.appendingPathComponent("snippets.json")
+        let id = UUID().uuidString
+        try #"{"snippets":[{"id":"\#(id)","name":"a","text":"1"},{"id":"\#(id)","name":"b","text":"2"}]}"#
+            .write(to: url, atomically: true, encoding: .utf8)
+        let store = SnippetStore(fileURL: url)
+        store.load()
+        XCTAssertEqual(Set(store.snippets.map(\.id)).count, 2)
+        let again = SnippetStore(fileURL: url)
+        again.load()
+        XCTAssertEqual(again.snippets.map(\.id), store.snippets.map(\.id), "새 id는 저장돼 다시 읽어도 같음")
+        store.delete(id: store.snippets[1].id)
+        XCTAssertEqual(store.snippets.map(\.name), ["a"], "하나만 지워짐")
+    }
+
     func testReloadIfChangedPicksUpOutsideEdits() throws {
         let url = dir.appendingPathComponent("snippets.json")
         let store = SnippetStore(fileURL: url)

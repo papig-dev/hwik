@@ -51,11 +51,16 @@ enum Calculator {
         f.usesGroupingSeparator = grouping
         f.groupingSeparator = ","
         f.groupingSize = 3
-        if abs(v) >= 1e15 || (abs(v) < 1e-6 && v != 0) {
+        // 2^53까지의 정수는 정확하므로 그대로 보인다(예전엔 1e15부터 지수 표기라 999999999999999*9가 "9E+015"로 뭉개짐).
+        // 1e15를 넘는 소수는 소수점 아래가 부동소수 잡음이라 지수 표기.
+        let wholeAndExact = v == v.rounded() && abs(v) < 9_007_199_254_740_992
+        if (abs(v) >= 1e15 && !wholeAndExact) || (abs(v) < 1e-6 && v != 0) {
             f.numberStyle = .scientific
             f.maximumSignificantDigits = 12
             f.usesSignificantDigits = true
-            return f.string(from: NSNumber(value: v)) ?? "\(v)"
+            let r = f.string(from: NSNumber(value: v)) ?? "\(v)"
+            // "1.5E+020" → "1.5e+20"(지수 앞 0 빼기, 붙여넣어도 대부분 프로그램이 읽는 꼴)
+            return r.replacingOccurrences(of: #"E([+-])0*(\d)"#, with: "e$1$2", options: .regularExpression)
         }
         f.numberStyle = .decimal
         f.maximumFractionDigits = 10

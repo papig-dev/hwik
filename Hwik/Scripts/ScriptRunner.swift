@@ -9,16 +9,21 @@ final class ScriptRunner {
         let stdout: String
         let stderr: String
         let timedOut: Bool
-        var ok: Bool { status == 0 && !timedOut }
+        /// 출력이 상한(outputLimit)을 넘어 잘랐고 스크립트를 멈췄다
+        var truncated = false
+        var ok: Bool { status == 0 && !timedOut && !truncated }
         /// 실패했을 때 보여 줄 한 줄
         var errorLine: String {
             if timedOut { return L("script.timeout") }
+            if truncated { return L("script.output_too_large", ["mb": ScriptRunner.outputLimit / 1_000_000]) }
             let s = stderr.split(whereSeparator: \.isNewline).last.map(String.init) ?? ""
             return s.isEmpty ? L("script.exit_code", ["code": status]) : s
         }
     }
 
     static let shared = ScriptRunner()
+    /// 출력 한 쪽(stdout/stderr)의 상한. 넘으면 자르고 스크립트를 멈춘다.
+    static let outputLimit = 4_000_000
     private let queue = DispatchQueue(label: "dev.papig.hwik.scripts", qos: .userInitiated, attributes: .concurrent)
     private let log = Logger(subsystem: "dev.papig.hwik", category: "scripts")
     private var loginPath: String?
@@ -95,17 +100,32 @@ final class ScriptRunner {
                     self.current = p
                 }
             }
-            // 출력이 파이프 버퍼(64KB)를 넘으면 막히므로 끝날 때까지 읽으며 기다린다
-            var outData = Data(), errData = Data()
-            let group = DispatchGroup()
-            group.enter()
-            DispatchQueue.global().async { outData = out.fileHandleForReading.readDataToEndOfFile(); group.leave() }
-            group.enter()
-            DispatchQueue.global().async { errData = err.fileHandleForReading.readDataToEndOfFile(); group.leave() }
+            // 출력은 읽는 대로 모은다(파이프 버퍼 64KB를 넘으면 막히므로). 끝없이 내보내는 스크립트에 메모리가 바닥나지 않게 상한을 둔다.
+            let collector = OutputCollector(limit: Self.outputLimit)
+            let exited = DispatchSemaphore(value: 0)
+            p.terminationHandler = { _ in exited.signal() }
+            let readers = [out.fileHandleForReading, err.fileHandleForReading]
+            for (i, h) in readers.enumerated() {
+                collector.group.enter()
+                h.readabilityHandler = { [weak p] fh in
+                    // 파이프를 EOF까지 살려 둔다: 스크립트가 끝난 뒤에도 `cmd &`로 남은 작업이 출력하면
+                    // 읽는 쪽이 닫혀 있으면 SIGPIPE로 죽는다(결과를 낸 뒤엔 읽어서 버린다)
+                    _ = (out, err)
+                    let d = fh.availableData
+                    if d.isEmpty {
+                        fh.readabilityHandler = nil
+                        collector.close(i)
+                    } else if !collector.append(d, to: i), let p, p.isRunning {
+                        p.terminate()       // 상한을 넘으면 더 기다리지 않는다
+                    }
+                }
+            }
             do {
                 try p.run()
             } catch {
-                // 실행 못 했으면 쓰기 쪽을 닫아야 읽는 스레드가 끝난다(안 닫으면 실행할 때마다 스레드 두 개가 멈춘 채 남음)
+                // 실행 못 했으면 읽기를 떼고 쓰기 쪽도 닫는다(안 닫으면 실행할 때마다 핸들이 남음)
+                readers.forEach { $0.readabilityHandler = nil }
+                collector.close(0); collector.close(1)      // enter/leave 짝 맞춤(안 맞으면 group 해제 때 libdispatch가 죽인다)
                 try? out.fileHandleForWriting.close()
                 try? err.fileHandleForWriting.close()
                 DispatchQueue.main.async {
@@ -113,20 +133,27 @@ final class ScriptRunner {
                 }
                 return
             }
+            // 끝을 프로세스 종료로 본다(파이프 EOF가 아니라): `cmd &`로 출력을 물려받은 자식이 남아도 스크립트는 끝난 것
             var timedOut = false
-            if group.wait(timeout: .now() + timeout) == .timedOut {
+            if exited.wait(timeout: .now() + timeout) == .timedOut {
                 timedOut = true
                 p.terminate()
-                if group.wait(timeout: .now() + 1) == .timedOut, p.isRunning {
+                if exited.wait(timeout: .now() + 1) == .timedOut {
                     kill(p.processIdentifier, SIGKILL)      // SIGTERM을 무시하는 스크립트
+                    _ = exited.wait(timeout: .now() + 1)
                 }
-                _ = group.wait(timeout: .now() + 1)         // 읽는 스레드가 다 읽은 뒤에 결과를 본다
             }
-            p.waitUntilExit()
-            let result = Output(status: p.terminationStatus,
-                                stdout: String(data: outData, encoding: .utf8) ?? "",
-                                stderr: String(data: errData, encoding: .utf8) ?? "",
-                                timedOut: timedOut)
+            // 파이프에 남은 것을 잠깐 더 읽는다(자식이 출력을 쥐고 있어도 기다리지 않음).
+            // 읽기는 떼지 않는다 — 남은 자식이 끝날 때(EOF)까지 계속 읽어 버리며, 그때 핸들러가 스스로 떨어진다.
+            _ = collector.group.wait(timeout: .now() + 0.3)
+            collector.seal()
+            collector.close(0); collector.close(1)          // EOF가 안 온 쪽도 짝을 맞춘다(close는 한 번만 센다)
+            let (outData, errData, truncated) = collector.result
+            let result = Output(status: p.isRunning ? -1 : p.terminationStatus,
+                                stdout: String(decoding: outData, as: UTF8.self),
+                                stderr: String(decoding: errData, as: UTF8.self),
+                                timedOut: timedOut && !truncated,
+                                truncated: truncated)
             self.log.info("\(script.url.lastPathComponent, privacy: .public): exit \(result.status) \(timedOut ? "timeout" : "", privacy: .public)")
             // 목록 모드에서 이미 다음 실행으로 넘어갔으면 결과를 버린다
             let stale = cancelPrevious && self.lock.withLock { self.current !== p }
@@ -134,4 +161,48 @@ final class ScriptRunner {
             DispatchQueue.main.async { completion(result) }
         }
     }
+}
+
+/// 두 파이프(stdout, stderr)의 출력을 상한까지 모은다. 읽기 핸들러는 다른 스레드에서 불리므로 잠금.
+private final class OutputCollector {
+    let group = DispatchGroup()
+    private let limit: Int
+    private let lock = NSLock()
+    private var data = [Data(), Data()]
+    private var open = [true, true]
+    private var overflowed = false
+    private var sealed = false
+
+    init(limit: Int) { self.limit = limit }
+
+    /// 결과를 낸 뒤: 더 오는 출력(남은 백그라운드 작업)은 버린다
+    func seal() { lock.withLock { sealed = true } }
+
+    /// 상한을 넘었으면 false(넘는 부분은 버림)
+    func append(_ d: Data, to i: Int) -> Bool {
+        lock.withLock {
+            if sealed { return true }
+            guard !overflowed else { return false }
+            let room = limit - data[i].count
+            if d.count > room {
+                data[i].append(d.prefix(room))
+                overflowed = true
+                return false
+            }
+            data[i].append(d)
+            return true
+        }
+    }
+
+    /// EOF. 두 번 불려도 group은 한 번만 뺀다.
+    func close(_ i: Int) {
+        let first = lock.withLock { () -> Bool in
+            guard open[i] else { return false }
+            open[i] = false
+            return true
+        }
+        if first { group.leave() }
+    }
+
+    var result: (Data, Data, Bool) { lock.withLock { (data[0], data[1], overflowed) } }
 }

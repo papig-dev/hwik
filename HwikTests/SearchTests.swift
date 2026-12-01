@@ -159,6 +159,10 @@ final class CalculatorTests: XCTestCase {
         XCTAssertEqual(calc("sqrt(16) + abs(-2)"), "6")
         XCTAssertEqual(calc("0.1+0.2"), "0.3")
         XCTAssertEqual(Calculator.evaluate("1234*1000")?.plain, "1234000")
+        XCTAssertEqual(Calculator.evaluate("999999999999999*9")?.plain, "8999999999999991", "2^53 아래 정수는 그대로")
+        XCTAssertEqual(Calculator.evaluate("1.5*10^20")?.plain, "1.5e+20", "지수 표기는 앞 0 없이")
+        XCTAssertEqual(Calculator.evaluate("1/10^9")?.plain, "1e-9")
+        XCTAssertEqual(Calculator.evaluate("1.1*10^15")?.plain, "1.1e+15", "1e15 넘는 소수는 잡음 없이 지수 표기")
     }
 
     func testNotMath() {
