@@ -206,6 +206,10 @@ final class ClipboardTests: XCTestCase {
         XCTAssertNotNil(s.add(kind: .text, text: "다시 기록", hashData: Data("r".utf8), sourceName: nil, sourceBundle: nil))
         let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
         XCTAssertTrue(names.contains { $0.hasPrefix("clips.sqlite.corrupt-") }, "망가진 파일은 지우지 않고 남김")
+        s.clearAll()
+        let after = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        XCTAssertFalse(after.contains { $0.hasPrefix("clips.sqlite.corrupt-") }, "모두 지우기는 치워 둔 옛 기록도 지움")
+        XCTAssertTrue(after.contains("clips.sqlite"))
     }
 
     func testTextWithNULAndLargeTextInList() throws {

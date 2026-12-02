@@ -51,11 +51,6 @@ struct GeneralSettingsView: View {
                 LabeledContent(L("settings.hotkey.launcher")) {
                     HotKeyRecorder(spec: model.launcherHotKey, onRecording: recording) { model.actions?.setHotKey($0, for: .launcher) }
                 }
-                LabeledContent(L("settings.hotkey.clipboard")) {
-                    HotKeyRecorder(spec: model.clipboardHotKey, allowClear: true, onRecording: recording) {
-                        model.actions?.setHotKey($0, for: .clipboard)
-                    }
-                }
             }
 
             Section {
@@ -66,6 +61,8 @@ struct GeneralSettingsView: View {
                     }
                 }
                 .disabled(!suggestionsShown)
+            } header: {
+                Text(L("settings.section.search"))
             } footer: {
                 Text(L("settings.suggestions.footer")).font(.caption).foregroundStyle(.secondary)
             }
@@ -96,7 +93,7 @@ struct GeneralSettingsView: View {
         }
         .formStyle(.grouped)
         // 높이를 정해 두면 Form이 넘칠 때 스스로 스크롤한다(내용 높이에 맞추면 작은 화면에서 잘림)
-        .frame(width: 560, height: 560)
+        .frame(width: 560, height: 640)
     }
 
     private func recording(_ on: Bool) { model.actions?.setHotKeyRecording(on) }
@@ -143,6 +140,14 @@ struct ClipboardSettingsView: View {
     var body: some View {
         Form {
             Section {
+                LabeledContent(L("settings.clip.hotkey")) {
+                    HotKeyRecorder(spec: model.clipboardHotKey, allowClear: true, onRecording: { model.actions?.setHotKeyRecording($0) }) {
+                        model.actions?.setHotKey($0, for: .clipboard)
+                    }
+                }
+            }
+
+            Section {
                 Toggle(L("settings.clip.record"), isOn: Binding(get: { !model.clipboardPaused },
                                                      set: { model.actions?.setClipboardPaused(!$0) }))
                 Picker(L("settings.clip.max_count"), selection: Binding(get: { model.clipMaxCount }, set: {
@@ -172,7 +177,7 @@ struct ClipboardSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 560, height: 320)
+        .frame(width: 560, height: 380)
         .alert(L("clip.clear.title", ["n": model.clipCount - model.clipPinned]), isPresented: $confirmClear) {
             Button(L("clip.clear.button"), role: .destructive) { model.actions?.clearClipboardHistory() }
             Button(L("common.cancel"), role: .cancel) {}
@@ -226,7 +231,7 @@ struct WindowSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 560, height: 560)
+        .frame(width: 560, height: 640)
     }
 }
 

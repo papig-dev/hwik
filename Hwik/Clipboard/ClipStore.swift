@@ -235,6 +235,12 @@ final class ClipStore {
         if let names = try? FileManager.default.contentsOfDirectory(atPath: imagesDir.path) {
             for n in names where !keep.contains(n) { removeImage(n) }
         }
+        // 손상돼 옆으로 치워 둔 옛 기록도("모두 지우기"인데 디스크에 남지 않게)
+        if let names = try? FileManager.default.contentsOfDirectory(atPath: baseDir.path) {
+            for n in names where n.hasPrefix("clips.sqlite.corrupt-") {
+                try? FileManager.default.removeItem(at: baseDir.appendingPathComponent(n))
+            }
+        }
     }
 
     /// 개수·기간 제한을 넘은 오래된 항목 삭제(이미지 파일도)

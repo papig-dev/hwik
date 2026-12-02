@@ -117,8 +117,15 @@ final class SnippetStore: ObservableObject {
         let f = DateFormatter()
         f.dateFormat = "yyyyMMdd-HHmmss"
         f.locale = Locale(identifier: "en_US_POSIX")
-        let backup = fileURL.deletingLastPathComponent()
-            .appendingPathComponent("\(fileURL.deletingPathExtension().lastPathComponent).\(what)-\(f.string(from: Date())).json")
+        let base = "\(fileURL.deletingPathExtension().lastPathComponent).\(what)-\(f.string(from: Date()))"
+        let dir = fileURL.deletingLastPathComponent()
+        // 같은 초에 또 남기면 이름이 겹쳐 copyItem이 실패하고 저장까지 멈춘다 → -2, -3…
+        var backup = dir.appendingPathComponent("\(base).json")
+        var n = 2
+        while FileManager.default.fileExists(atPath: backup.path) {
+            backup = dir.appendingPathComponent("\(base)-\(n).json")
+            n += 1
+        }
         try FileManager.default.copyItem(at: writeURL, to: backup)
         log.error("snippets file kept at \(backup.path, privacy: .public) (\(what, privacy: .public))")
     }

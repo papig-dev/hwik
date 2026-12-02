@@ -28,7 +28,7 @@
 
 - **Apps**: search by name, Korean initial consonants (`ㅋㅋㅇㅌ` → KakaoTalk) or names typed in the Korean layout (`초개ㅡㄷ` → Chrome). Frequently used apps rank first.
 - **Calculator**: type `1,200*12+340` or `sqrt(16)`. Return copies the result.
-- **Clipboard history**: text, images and files, with pinning, search and preview. Password manager copies are never recorded.
+- **Clipboard history**: text, images and files, with pinning, search and preview. Password manager copies are never recorded. Set how many and how long to keep in Settings → Clipboard.
 - **Snippets**: search by name or keyword and paste. Fills `{date}` `{time}` `{clipboard}` `{cursor}` and restores your clipboard.
 - **Window management**: halves, quarters, maximize, center, next display. Default shortcuts match Rectangle (⌃⌥ + arrows).
 - **Files**: start with `'` to search with Spotlight. ⌘K opens actions: Show in Finder, Quick Look, Move to…, Copy Path, Move to Trash.

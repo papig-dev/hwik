@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import os
 
 /// 클립보드 모드 오른쪽 미리보기: 전체 글(또는 이미지·파일 목록) + 아래에 출처·시각·크기.
@@ -136,7 +137,7 @@ final class ClipPreviewView: NSView {
         case .image:
             textScroll.isHidden = true
             imageView.isHidden = false
-            imageView.image = store?.imageURL(clip).flatMap { NSImage(contentsOf: $0) }
+            imageView.image = store?.imageURL(clip).flatMap(Self.previewImage)
             rows.append((L("preview.size"), ClipResults.imageSize(clip) ?? clip.text))
         case .files:
             imageView.isHidden = true
@@ -227,6 +228,16 @@ final class ClipPreviewView: NSView {
     }
 
     /// "1,234자 · 3줄" / "1,234 chars · 3 lines"
+    /// 미리보기 칸에 맞게 줄여 읽기(원본 전체를 풀지 않게). 긴 변 2048px.
+    static func previewImage(_ url: URL) -> NSImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                     kCGImageSourceCreateThumbnailWithTransform: true,
+                                     kCGImageSourceThumbnailMaxPixelSize: 2048]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+    }
+
     static func charsAndLines(_ chars: Int, _ lines: Int) -> String {
         L("preview.chars", ["n": chars.formatted(.number.locale(L10n.shared.locale))])
             + " · " + L("preview.lines", ["n": lines])

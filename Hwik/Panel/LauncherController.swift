@@ -545,7 +545,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
                 FileOps.copyText(text)
                 Toast.shared.show(L("toast.copied_text", ["text": text.prefix(60)]), symbol: "doc.on.clipboard.fill")
             case .paste:
-                guard !text.isEmpty else { return }
+                guard !text.isEmpty else { Toast.shared.show(L("toast.script_no_output", ["title": s.title]), symbol: "exclamationmark.circle.fill"); return }
                 FileOps.copyText(text)
                 let stillThere = NSWorkspace.shared.frontmostApplication?.processIdentifier == target && self?.panel.isVisible != true
                 if !stillThere {

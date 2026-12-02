@@ -126,6 +126,8 @@ final class ClipboardMonitor {
 
     private func imagePNG() -> (data: Data, width: Int, height: Int)? {
         if let png = pasteboard.data(forType: .png), let rep = NSBitmapImageRep(data: png) {
+            // 압축이 잘 된 아주 큰 PNG는 바이트는 작아도 풀면 수 GB — 픽셀 수로도 막는다
+            guard rep.pixelsWide * rep.pixelsHigh <= Self.maxImagePixels else { return nil }
             return (png, rep.pixelsWide, rep.pixelsHigh)
         }
         // TIFF만 주는 앱: PNG로 바꾸기 전에 크기부터 본다(아주 큰 그림을 메인 스레드에서 인코딩하느라 멈추지 않게)

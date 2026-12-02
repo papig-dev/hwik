@@ -107,6 +107,12 @@ final class SnippetStoreTests: XCTestCase {
         // 평소 저장은 백업을 만들지 않음
         store.add(Snippet(name: "c", text: "4"))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.contains(".conflict-") }.count, 1)
+        // 같은 초에 또 바깥에서 고쳐도 백업 이름이 겹쳐 저장이 멈추지 않음
+        try #"{"snippets":[{"name":"hand2","text":"5"}]}"#.write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(10)], ofItemAtPath: url.path)
+        store.add(Snippet(name: "d", text: "6"))
+        XCTAssertTrue(try String(contentsOf: url, encoding: .utf8).contains("\"d\""), "저장됨")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.contains(".conflict-") }.count, 2)
     }
 
     func testSaveFollowsSymlink() throws {
