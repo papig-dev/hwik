@@ -1,15 +1,16 @@
 import AppKit
 import SwiftUI
 
-/// 설정 창: 맥 표준 설정처럼 위쪽 도구 막대 탭(일반·스니펫·창 관리·스크립트). 내용은 SwiftUI.
+/// 설정 창: 맥 표준 설정처럼 위쪽 도구 막대 탭(일반·클립보드·스니펫·창 관리·스크립트). 내용은 SwiftUI.
 /// 휙은 Dock 아이콘 없는 앱이라 창을 띄울 때 앱을 앞으로 가져오고, 닫으면 다시 뒤로 비킨다.
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     enum Tab: Int, CaseIterable {
-        case general, snippets, windows, scripts
+        case general, clipboard, snippets, windows, scripts
 
         var title: String {
             switch self {
             case .general: return L("settings.tab.general")
+            case .clipboard: return L("settings.tab.clipboard")
             case .snippets: return L("settings.tab.snippets")
             case .windows: return L("settings.tab.windows")
             case .scripts: return L("settings.tab.scripts")
@@ -19,6 +20,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         var symbol: String {
             switch self {
             case .general: return "gearshape"
+            case .clipboard: return "doc.on.clipboard"
             case .snippets: return "text.quote"
             case .windows: return "rectangle.split.2x1"
             case .scripts: return "terminal"
@@ -37,6 +39,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             let root: AnyView
             switch tab {
             case .general: root = AnyView(GeneralSettingsView(model: model))
+            case .clipboard: root = AnyView(ClipboardSettingsView(model: model))
             case .snippets: root = AnyView(SnippetSettingsView(store: snippets, model: model))
             case .windows: root = AnyView(WindowSettingsView(model: model))
             case .scripts: root = AnyView(ScriptSettingsView(model: model))

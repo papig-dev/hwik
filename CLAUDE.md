@@ -29,8 +29,8 @@
   한글 조합 중 글자도 검색하려고 필드 편집기 문자열(`currentText`)을 쓰고 텍스트·선택 변경 알림을 모두 듣는다.
 - `Search/` `Hangul`(초성, 두벌식 키 문자열) · `FuzzyMatcher`(정확>앞부분>단어 앞부분>부분>띄엄띄엄) ·
   `Query`/`ItemMatcher`(이름, 한글 상태 오타, 영어 상태 오타·조합 중 글자, 초성) · `Frecency`(usage.json, 입력별 선택 학습) ·
-  `SearchEngine`(공급원 합치기·정렬, 빈 입력이면 `suggestions()` = 휙 사용 기록 순 → 모자라면 macOS kMDItemLastUsedDate 순 4개,
-  휙 자신 제외. 마지막 실행 시각은 패널 열 때 백그라운드로 갱신, 1분에 한 번)
+  `SearchEngine`(공급원 합치기·정렬, 빈 입력이면 `suggestions()` = 휙 사용 기록 순 → 모자라면 macOS kMDItemLastUsedDate 순,
+  기본 4개(설정 → 일반에서 끄기·1~8개, `SuggestionPrefs` = UserDefaults `suggestionsShown`·`suggestionsCount`), 휙 자신 제외. 마지막 실행 시각은 패널 열 때 백그라운드로 갱신, 1분에 한 번)
 - `Providers/` `AppIndex`(앱 폴더 훑기, 이름: ko.lproj/InfoPlist.strings → InfoPlist.loctable → 파일 이름, 폴더 감시로 재색인,
   같은 번들 ID는 하나만) · `Calculator`(자체 파서, NSExpression 금지)
 
@@ -79,8 +79,9 @@
     커서 자리는 ▏). ↩ 붙여넣기, ⌘↩ 복사만, ⌘E 설정 창에서 편집, ⌘N(스니펫 모드) 새로, 클립보드 모드 ⌘S = 고른 글을 새 스니펫으로.
   - 붙여넣기: 원래 클립보드를 통째로 떠 두고 → 채운 글(휙 표시, 기록 안 남음) → ⌘V → `{cursor}`면 ← n번 → 0.8초 뒤 그 사이
     클립보드가 안 바뀌었으면 원래 내용 복구(휙 표시 붙여서 재기록 안 됨). 권한 없으면 클립보드에 남기고 안내.
-- `Settings/` (M6) 설정 창 = `NSTabViewController`(.toolbar) + SwiftUI 탭 4개: 일반(런처·클립보드 단축키 녹화, 로그인 시 실행,
-  클립보드 기록 켜기·보관 개수·기간(UserDefaults `clipMaxCount`·`clipMaxAgeDays`, 줄이면 바로 prune)·모두 지우기) /
+- `Settings/` (M6) 설정 창 = `NSTabViewController`(.toolbar) + SwiftUI 탭 5개: 일반(언어, 로그인 시 실행, 런처·클립보드 단축키 녹화,
+  제안 보이기·개수, 잠자기 방지, 하단 바로가기 — 높이 고정이라 넘치면 Form이 스크롤) /
+  클립보드(기록 켜기·보관 개수·기간(UserDefaults `clipMaxCount`·`clipMaxAgeDays`, 줄이면 바로 prune)·모두 지우기) /
   스니펫(목록 + 편집기, 고칠 때마다 저장, 자리표시 버튼은 NSTextView 커서 자리에 넣음, 똑똑한 따옴표·자동 고침 끔, 키워드 겹침 경고) /
   창 관리(13개 단축키 녹화·끄기·기본값으로) / 스크립트(폴더·불러온 목록·예시).
   - `SettingsModel`은 AppDelegate가 `rebuildMenu()`마다 채운다(메뉴와 같은 원천, 단축키는 저장값 기준). 적용은 `SettingsActions`.
@@ -133,7 +134,7 @@
   → 색인 후 2초 뒤 패널을 띄우고 `|`로 나눈 입력을 0.4초 간격으로 넣는다. 로그 `query N results: search X ms, total Y ms`.
   화면 확인은 이 상태에서 `screencapture -x`. `-HwikDebugMode clipboard|files`로 모드 지정, `-HwikDebugGap 1.5`로 간격,
   `-HwikDebugActions YES`면 마지막에 ⌘K(동작 목록). 모드는 `clipboard|files|snippets`.
-- `-HwikDebugSettings general|snippets|windows|scripts` → 패널 대신 설정 창(`-HwikDebugQuery`도 같이 줘야 뜸). `-HwikDebugSnippetsFile 경로` → 시험용 스니펫 파일
+- `-HwikDebugSettings general|clipboard|snippets|windows|scripts` → 패널 대신 설정 창(`-HwikDebugQuery`도 같이 줘야 뜸). `-HwikDebugSnippetsFile 경로` → 시험용 스니펫 파일
   (실제 `~/.config/hwik/snippets.json`을 건드리지 않게).
 - `-HwikDebugKeepAwake YES` → 잠자기 방지를 켠 채로(하단 점 확인용). `-footerShows.snippets YES` 처럼 하단 바로가기도 이번 실행만 바꿀 수 있다.
   `-HwikDebugQuery`가 있으면 단축키 등록 실패 경고를 띄우지 않는다(설치된 휙이 같은 단축키를 쥐고 있어도 화면이 막히지 않게).

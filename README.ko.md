@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/ko-snippets.png" width="760" alt="스니펫과 붙여넣을 내용 미리보기">
+  <img src="docs/images/ko-apps.png" width="760" alt="초성 검색: ㅋㅋㅇㅌ → 카카오톡">
 </p>
 
 ## 기능
@@ -37,7 +37,7 @@
 - **언어**: 한국어·영어. JSON 언어팩으로 다른 언어도 넣을 수 있습니다.
 
 <p align="center">
-  <img src="docs/images/ko-apps.png" width="640" alt="초성 검색: ㅋㅋㅇㅌ → 카카오톡"><br>
+  <img src="docs/images/ko-snippets.png" width="640" alt="스니펫과 붙여넣을 내용 미리보기"><br>
   <img src="docs/images/ko-typo.png" width="640" alt="한영 오타 검색: 초개ㅡㄷ → Chrome">
 </p>
 

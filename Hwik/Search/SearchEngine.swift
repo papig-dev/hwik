@@ -91,6 +91,23 @@ final class SearchEngine {
         return results
     }
 
+    /// 빈 입력일 때 제안 보이기·개수(설정 → 일반). 기본은 보이고 4개.
+    enum SuggestionPrefs {
+        static let shownKey = "suggestionsShown"
+        static let countKey = "suggestionsCount"
+        static let defaultCount = 4
+        static let countRange = 1...ResultsView.maxVisibleRows
+
+        static var shown: Bool {
+            let d = UserDefaults.standard
+            return d.object(forKey: shownKey) == nil ? true : d.bool(forKey: shownKey)
+        }
+        static var count: Int {
+            let n = UserDefaults.standard.integer(forKey: countKey)
+            return countRange.contains(n) ? n : defaultCount
+        }
+    }
+
     /// 입력이 비었을 때 보여줄 제안: 휙에서 자주·최근 실행한 앱 → 모자라면 macOS 마지막 실행 시각 순.
     func suggestions(limit: Int = 4, excluding excluded: Set<String> = SearchEngine.selfPaths) -> [SearchResult] {
         let items = catalog.filter { !excluded.contains($0.id) }

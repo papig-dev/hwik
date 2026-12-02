@@ -384,9 +384,10 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
                 headerText = script.title
                 results = resultsView.results.filter { if case .scriptItem = $0.action { return true } else { return false } }
             } else {
-                // 입력이 비었으면 제안(자주·최근 쓴 앱 4개). 첫 줄이 선택돼 있어 ↩로 바로 실행, ↓로 내려간다.
+                // 입력이 비었으면 제안(자주·최근 쓴 앱, 기본 4개 — 설정에서 끄거나 개수 변경). 첫 줄이 선택돼 있어 ↩로 바로 실행, ↓로 내려간다.
                 let suggesting = text.trimmingCharacters(in: .whitespaces).isEmpty
-                results = suggesting ? engine.suggestions() : engine.search(text)
+                typealias P = SearchEngine.SuggestionPrefs
+                results = suggesting ? (P.shown ? engine.suggestions(limit: P.count) : []) : engine.search(text)
                 if suggesting && !results.isEmpty { headerText = L("launcher.suggestions") }
                 // "키워드 인자"면 그 스크립트를 인자와 함께 맨 위에
                 if let (script, arg) = keywordScript(text), !arg.isEmpty {

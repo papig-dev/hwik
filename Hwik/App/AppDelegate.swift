@@ -254,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
         if UserDefaults.standard.bool(forKey: "HwikDebugKeepAwake") { KeepAwake.shared.start() }
         let modeName = UserDefaults.standard.string(forKey: "HwikDebugMode")
         let mode: LauncherController.Mode = ["clipboard": .clipboard, "files": .files, "snippets": .snippets][modeName ?? ""] ?? .search
-        // -HwikDebugSettings general|snippets|windows|scripts: 패널 대신 설정 창
+        // -HwikDebugSettings general|clipboard|snippets|windows|scripts: 패널 대신 설정 창
         if let tabName = UserDefaults.standard.string(forKey: "HwikDebugSettings") {
             let tab = SettingsWindowController.Tab.allCases.first { "\($0)" == tabName } ?? .general
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.openSettings(tab) }

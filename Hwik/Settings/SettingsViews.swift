@@ -32,11 +32,20 @@ struct GeneralSettingsView: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var keepAwake = KeepAwake.shared
-    @State private var confirmClear = false
+    @AppStorage(SearchEngine.SuggestionPrefs.shownKey) private var suggestionsShown = true
+    @AppStorage(SearchEngine.SuggestionPrefs.countKey) private var suggestionsCount = SearchEngine.SuggestionPrefs.defaultCount
 
     var body: some View {
         Form {
             languageSection
+
+            Section {
+                Toggle(L("settings.login"), isOn: Binding(get: { model.loginItem }, set: { model.actions?.setLoginItem($0) }))
+                    .disabled(!model.loginItemAvailable)
+                if !model.loginItemAvailable {
+                    Text(L("settings.login.unavailable")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
 
             Section(L("settings.section.hotkeys")) {
                 LabeledContent(L("settings.hotkey.launcher")) {
@@ -47,6 +56,18 @@ struct GeneralSettingsView: View {
                         model.actions?.setHotKey($0, for: .clipboard)
                     }
                 }
+            }
+
+            Section {
+                Toggle(L("settings.suggestions.show"), isOn: $suggestionsShown)
+                Picker(L("settings.suggestions.count"), selection: $suggestionsCount) {
+                    ForEach(Array(SearchEngine.SuggestionPrefs.countRange), id: \.self) {
+                        Text(L("settings.suggestions.count_value", ["n": $0])).tag($0)
+                    }
+                }
+                .disabled(!suggestionsShown)
+            } footer: {
+                Text(L("settings.suggestions.footer")).font(.caption).foregroundStyle(.secondary)
             }
 
             Section {
@@ -72,53 +93,10 @@ struct GeneralSettingsView: View {
             } footer: {
                 Text(L("settings.footer.note")).font(.caption).foregroundStyle(.secondary)
             }
-
-            Section {
-                Toggle(L("settings.login"), isOn: Binding(get: { model.loginItem }, set: { model.actions?.setLoginItem($0) }))
-                    .disabled(!model.loginItemAvailable)
-                if !model.loginItemAvailable {
-                    Text(L("settings.login.unavailable")).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-
-            Section {
-                Toggle(L("settings.clip.record"), isOn: Binding(get: { !model.clipboardPaused },
-                                                     set: { model.actions?.setClipboardPaused(!$0) }))
-                Picker(L("settings.clip.max_count"), selection: Binding(get: { model.clipMaxCount }, set: {
-                    model.actions?.setClipLimits(maxCount: $0, maxAgeDays: model.clipMaxAgeDays)
-                })) {
-                    ForEach(SettingsModel.clipCountChoices, id: \.self) { Text(L("settings.clip.count_choice", ["n": $0.formatted()])).tag($0) }
-                }
-                Picker(L("settings.clip.max_age"), selection: Binding(get: { model.clipMaxAgeDays }, set: {
-                    model.actions?.setClipLimits(maxCount: model.clipMaxCount, maxAgeDays: $0)
-                })) {
-                    ForEach(SettingsModel.clipDayChoices, id: \.0) { Text($0.1).tag($0.0) }
-                }
-                LabeledContent(L("settings.clip.now")) {
-                    HStack(spacing: 10) {
-                        Text(model.clipPinned > 0 ? L("settings.clip.count_pinned", ["n": model.clipCount, "pinned": model.clipPinned])
-                                                 : L("settings.clip.count", ["n": model.clipCount]))
-                            .foregroundStyle(.secondary)
-                        Button(L("settings.clip.clear")) { confirmClear = true }
-                            .disabled(model.clipCount - model.clipPinned <= 0)
-                    }
-                }
-            } header: {
-                Text(L("settings.clip.header"))
-            } footer: {
-                Text(L("settings.clip.footer"))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
         }
         .formStyle(.grouped)
-        .frame(width: 560)
-        .fixedSize(horizontal: false, vertical: true)
-        .alert(L("clip.clear.title", ["n": model.clipCount - model.clipPinned]), isPresented: $confirmClear) {
-            Button(L("clip.clear.button"), role: .destructive) { model.actions?.clearClipboardHistory() }
-            Button(L("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(model.clipPinned > 0 ? L("clip.clear.keeps_pinned", ["n": model.clipPinned]) : L("clip.clear.irreversible"))
-        }
+        // 높이를 정해 두면 Form이 넘칠 때 스스로 스크롤한다(내용 높이에 맞추면 작은 화면에서 잘림)
+        .frame(width: 560, height: 560)
     }
 
     private func recording(_ on: Bool) { model.actions?.setHotKeyRecording(on) }
@@ -152,6 +130,54 @@ struct GeneralSettingsView: View {
             }
         } footer: {
             Text(L("settings.language.footer")).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+// MARK: 클립보드
+
+struct ClipboardSettingsView: View {
+    @ObservedObject var model: SettingsModel
+    @State private var confirmClear = false
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(L("settings.clip.record"), isOn: Binding(get: { !model.clipboardPaused },
+                                                     set: { model.actions?.setClipboardPaused(!$0) }))
+                Picker(L("settings.clip.max_count"), selection: Binding(get: { model.clipMaxCount }, set: {
+                    model.actions?.setClipLimits(maxCount: $0, maxAgeDays: model.clipMaxAgeDays)
+                })) {
+                    ForEach(SettingsModel.clipCountChoices, id: \.self) { Text(L("settings.clip.count_choice", ["n": $0.formatted()])).tag($0) }
+                }
+                Picker(L("settings.clip.max_age"), selection: Binding(get: { model.clipMaxAgeDays }, set: {
+                    model.actions?.setClipLimits(maxCount: model.clipMaxCount, maxAgeDays: $0)
+                })) {
+                    ForEach(SettingsModel.clipDayChoices, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                LabeledContent(L("settings.clip.now")) {
+                    HStack(spacing: 10) {
+                        Text(model.clipPinned > 0 ? L("settings.clip.count_pinned", ["n": model.clipCount, "pinned": model.clipPinned])
+                                                 : L("settings.clip.count", ["n": model.clipCount]))
+                            .foregroundStyle(.secondary)
+                        Button(L("settings.clip.clear")) { confirmClear = true }
+                            .disabled(model.clipCount - model.clipPinned <= 0)
+                    }
+                }
+            } header: {
+                Text(L("settings.clip.header"))
+            } footer: {
+                Text(L("settings.clip.footer"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 560, height: 320)
+        .alert(L("clip.clear.title", ["n": model.clipCount - model.clipPinned]), isPresented: $confirmClear) {
+            Button(L("clip.clear.button"), role: .destructive) { model.actions?.clearClipboardHistory() }
+            Button(L("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(model.clipPinned > 0 ? L("clip.clear.keeps_pinned", ["n": model.clipPinned]) : L("clip.clear.irreversible"))
         }
     }
 }

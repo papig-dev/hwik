@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/en-snippets.png" width="760" alt="Snippets with a live preview">
+  <img src="docs/images/en-apps.png" width="760" alt="App search">
 </p>
 
 ## Features
@@ -37,7 +37,7 @@
 - **Languages**: English and Korean, plus your own JSON language packs.
 
 <p align="center">
-  <img src="docs/images/en-apps.png" width="640" alt="App search"><br>
+  <img src="docs/images/en-snippets.png" width="640" alt="Snippets with a live preview"><br>
   <img src="docs/images/en-calc.png" width="640" alt="Calculator">
 </p>
 
