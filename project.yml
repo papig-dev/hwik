@@ -30,6 +30,7 @@ targets:
         INFOPLIST_FILE: Hwik/App/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES   # 샌드박스는 쓰지 않음(창 조작·스크립트·키 입력) → 공증 DMG 배포
+        CODE_SIGN_ENTITLEMENTS: Hwik/App/Hwik.entitlements   # Apple 이벤트(시스템 명령)
   HwikTests:
     type: bundle.unit-test
     platform: macOS

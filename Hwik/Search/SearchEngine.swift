@@ -36,7 +36,11 @@ final class SearchEngine {
             command("files", .files, symbol: "doc.text.magnifyingglass"),
             command("snippets", .snippets, symbol: "text.quote"),
             command("keepawake", .keepAwake, symbol: "cup.and.saucer.fill"),
-        ] + WindowAction.allCases.map { a in
+        ] + SystemCommand.allCases.map { c in
+            SearchItem(id: "hwik:system.\(c.rawValue)", kind: .command, title: c.title, subtitle: L("system.\(c.rawValue).subtitle"),
+                       url: URL(string: "hwik://system/\(c.rawValue)")!, names: L10n.shared.searchNames("system.\(c.rawValue)"),
+                       symbol: c.symbol, command: .system(c))
+        } + WindowAction.allCases.map { a in
             SearchItem(id: "hwik:window.\(a.rawValue)", kind: .command, title: a.title, subtitle: a.defaultHotKey.display,
                        url: URL(string: "hwik://window/\(a.rawValue)")!, names: a.names, symbol: a.symbol, command: .window(a))
         }
@@ -134,6 +138,7 @@ final class SearchEngine {
         case .script?: return .green
         case .snippets?: return .teal
         case .keepAwake?: return .brown
+        case .system(let s)?: return s.isDestructive ? .red : .graphite
         case nil: return .graphite
         }
     }

@@ -102,6 +102,12 @@
   - 이미지 클립 글("이미지 1200×800")은 기록할 때 언어로 저장, 보여 줄 땐 크기만 뽑아 지금 언어로. 스크립트엔 `HWIK_LANG` 환경 변수.
   - 단위 테스트는 사용자가 고른 언어와 상관없이 한국어로 돈다(L10n이 XCTest를 알아봄, 저장도 안 함).
   - 새 글자를 넣을 땐 두 팩에 같은 키를 넣을 것. `L10nPackTests`가 소스의 `L("…")`와 팩을 맞대 보고, 안 쓰는 키도 잡는다.
+- `System/SystemCommand` 시스템 명령(2026-12-03): 잠자기·화면 끄기(`pmset sleepnow`/`displaysleepnow`), 화면 잠금(login.framework
+  `SACLockScreenImmediate`를 dlsym, 없으면 화면 끄기), 화면 보호기(ScreenSaverEngine.app), 디스크 모두 꺼내기(/Volumes 아래 꺼낼 수 있는·외장·네트워크
+  볼륨, `unmountAndEjectDevice`), 휴지통 비우기(휙이 먼저 묻고 Finder `empty trash`), 재시작·시스템 종료·로그아웃(loginwindow에 `aevtrrst`/`aevtrsdn`/`aevtlogo`
+  = macOS 확인창). Apple 이벤트는 osascript 자식으로(메인 스레드 안 막음) — `Hwik.entitlements`의 `automation.apple-events` +
+  `NSAppleEventsUsageDescription`(ko/en InfoPlist.strings) 필요, 거절하면 -1743 → 자동화 설정 안내 알림. 실행은 AppDelegate `runSystemCommand`.
+  **재시작·종료·로그아웃·휴지통 비우기·잠자기·잠금은 자동 시험에서 실행 금지**(사람이 확인).
 - `Power/KeepAwake` 잠자기 방지(2026-11-29): IOPMAssertion 직접(프로세스 없음). 기본 PreventUserIdleSystemSleep(`caffeinate -i`,
   화면은 꺼짐), 설정 "화면도 켜 두기"면 PreventUserIdleDisplaySleep(`-d`, UserDefaults `keepAwakeDisplay`). 런처 명령 ↩ = 켜기/끄기(끌 때까지),
   메뉴 막대 하위 메뉴에 30분·1시간·2시간. 켜져 있으면 메뉴 막대 아이콘 오른쪽 아래에 점. 다시 열면 꺼진 상태(저장 안 함).

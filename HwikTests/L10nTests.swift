@@ -51,6 +51,7 @@ final class L10nPackTests: XCTestCase {
         for a in FileAction.allCases { used.insert("file_action.\(a.rawValue)") }
         for c in ["clipboard", "files", "snippets", "keepawake"] { used.formUnion(["command.\(c)", "command.\(c).subtitle", "command.\(c).aliases"]) }
         used.insert("window.generic")
+        for c in SystemCommand.allCases { used.formUnion(["system.\(c.rawValue)", "system.\(c.rawValue).subtitle", "system.\(c.rawValue).aliases"]) }
 
         let en = try builtin("en")
         let keys = Set(en.strings.keys.map { $0.components(separatedBy: "#")[0] })

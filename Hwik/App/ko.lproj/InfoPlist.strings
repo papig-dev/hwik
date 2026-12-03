@@ -1,0 +1,2 @@
+/* 시스템 명령이 Finder·loginwindow에 보내는 Apple 이벤트 */
+"NSAppleEventsUsageDescription" = "휴지통 비우기, 재시작, 시스템 종료, 로그아웃 명령을 실행하려면 필요합니다.";

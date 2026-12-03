@@ -101,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
         }
         launcher.onPasteDenied = { [weak self] in self?.explainAccessibility(for: .paste) }
         launcher.onWindowAction = { [weak self] a in self?.runWindowAction(a) }
+        launcher.onSystemCommand = { [weak self] c in self?.runSystemCommand(c) }
         launcher.onOpenSettings = { [weak self] in self?.openSettings(.general) }
         scriptStore.onChange = { [weak self] in
             self?.launcher.refresh()
@@ -169,6 +170,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
     }
 
     // MARK: 창 관리
+
+    /// 시스템 명령: 휴지통 비우기는 먼저 묻고, 나머지는 바로(재시작·종료·로그아웃은 macOS가 확인창을 띄운다)
+    private func runSystemCommand(_ c: SystemCommand) {
+        if c.needsConfirmation {
+            let alert = NSAlert()
+            alert.messageText = L("system.empty_trash.confirm")
+            alert.informativeText = L("system.empty_trash.confirm_detail")
+            alert.addButton(withTitle: L("system.empty_trash.button")).hasDestructiveAction = true
+            alert.addButton(withTitle: L("common.cancel"))
+            guard runAlert(alert) == .alertFirstButtonReturn else { return }
+        }
+        SystemCommands.run(c) { outcome in
+            switch outcome {
+            case .done(let text?): Toast.shared.show(text, symbol: c.symbol)
+            case .done(nil): break
+            case .failed(let text): Toast.shared.show(text, symbol: "exclamationmark.triangle.fill")
+            }
+        }
+    }
 
     private func runWindowAction(_ a: WindowAction) {
         log.info("window action: \(a.rawValue, privacy: .public)")

@@ -178,10 +178,25 @@ final class KeepAwakeTests: XCTestCase {
         XCTAssertNil(k.until)
     }
 
+    func testSystemCommandsAreSearchable() {
+        let engine = SearchEngine(frecency: Frecency(fileURL: nil), apps: { [] })
+        XCTAssertEqual(engine.search("재시작").first?.action, .command(.system(.restart)))
+        XCTAssertEqual(engine.search("reboot").first?.action, .command(.system(.restart)), "영어 별명")
+        XCTAssertEqual(engine.search("휴지통 비우기").first?.action, .command(.system(.emptyTrash)))
+        XCTAssertEqual(engine.search("ㅎㅁ ㅈㄱ").first?.action, .command(.system(.lock)), "띄어 쓴 초성")
+        XCTAssertEqual(engine.search("eject").first?.action, .command(.system(.eject)))
+        XCTAssertTrue(SystemCommand.restart.isDestructive && !SystemCommand.sleep.isDestructive)
+        XCTAssertEqual(SystemCommand.allCases.filter(\.needsConfirmation), [.emptyTrash], "재시작·종료·로그아웃은 macOS가 묻는다")
+        // 시동 디스크·시스템 볼륨은 꺼낼 목록에 없음(실제로 꺼내지는 않음)
+        XCTAssertFalse(SystemCommands.ejectableVolumes().contains { $0.path == "/" || !$0.path.hasPrefix("/Volumes/") })
+    }
+
     func testCommandIsSearchable() {
         let engine = SearchEngine(frecency: Frecency(fileURL: nil), apps: { [] })
         XCTAssertEqual(engine.search("caffeinate").first?.action, .command(.keepAwake), "한국어 화면에서도 영어 별명으로")
-        XCTAssertEqual(engine.search("잠자기").first?.action, .command(.keepAwake))
+        XCTAssertEqual(engine.search("잠자기 방지").first?.action, .command(.keepAwake))
+        XCTAssertEqual(engine.search("ㅈㅈㄱㅂㅈ").first?.action, .command(.keepAwake), "초성")
+        XCTAssertEqual(engine.search("잠자기").first?.action, .command(.system(.sleep)), "정확한 이름은 시스템 잠자기")
     }
 }
 

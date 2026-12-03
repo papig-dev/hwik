@@ -21,6 +21,8 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
     var onEditSnippet: ((UUID?, String?) -> Void)?
     /// 창 명령 실행(패널을 내린 뒤 앞 앱 창에)
     var onWindowAction: ((WindowAction) -> Void)?
+    /// 시스템 명령(확인창·실행·알림은 AppDelegate)
+    var onSystemCommand: ((SystemCommand) -> Void)?
     /// 하단 띠의 "설정"·⌘,
     var onOpenSettings: (() -> Void)?
     /// 하단 띠에 보여 줄 클립보드 단축키(끄면 nil)
@@ -607,7 +609,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
         case .openFile: return [(L("hint.open"), "↩"), (L("hint.quick_look"), "⌘Y"), (L("hint.actions"), "⌘K")]
         case .clip: return [(L("hint.paste"), "↩"), (L("hint.copy_only"), "⌘↩"), (L(pinned ? "hint.unpin" : "hint.pin"), "⇧⌘P"), (L("hint.save_snippet"), "⌘S"), (L("hint.delete"), "⌘⌫")]
         case .copy: return [(L("hint.copy"), "↩")]
-        case .command(.window), .command(.script): return [(L("hint.run"), "↩")]
+        case .command(.window), .command(.script), .command(.system): return [(L("hint.run"), "↩")]
         case .command(.keepAwake): return [(L(KeepAwake.shared.isOn ? "hint.turn_off" : "hint.turn_on"), "↩")]
         case .command: return [(L("hint.open"), "↩")]
         case .file: return [(L("hint.select"), "↩")]
@@ -807,6 +809,10 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
         case .command(.window(let a)):
             hide(reason: "window")
             onWindowAction?(a)
+        case .command(.system(let c)):
+            engine.didChoose(r, query: query)
+            hide(reason: "system")
+            onSystemCommand?(c)
         case .command(.script(let url)):
             engine.didChoose(r, query: query)
             openScript(url)

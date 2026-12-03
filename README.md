@@ -33,6 +33,7 @@
 - **Window management**: halves, quarters, maximize, center, next display. Default shortcuts match Rectangle (⌃⌥ + arrows).
 - **Files**: start with `'` to search with Spotlight. ⌘K opens actions: Show in Finder, Quick Look, Move to…, Copy Path, Move to Trash.
 - **Scripts**: drop a file in `~/.config/hwik/scripts` and it becomes a command. Alfred Script Filter JSON works.
+- **System commands**: Sleep, Lock Screen, Turn Off Display, Screen Saver, Eject All Disks, Empty Trash, Restart, Shut Down and Log Out. Restart, Shut Down and Log Out show the macOS confirmation first; Empty Trash asks first.
 - **Keep Awake**: like `caffeinate`, keeps your Mac from sleeping until you turn it off or for 30 min–2 h. Toggle it with ⇧⌘A in the search panel; a green dot in the bottom bar shows it's on. The display can sleep while work continues, or stay on if you choose.
 - **Languages**: English and Korean, plus your own JSON language packs.
 
@@ -92,10 +93,11 @@ macOS asks for these the first time a feature needs them. Everything else works 
 | Accessibility | You first paste from clipboard history or a snippet, or run a window command | Sending ⌘V and moving windows |
 | Desktop, Documents and Downloads folders | You first search files | Including those folders in file results |
 | Full Disk Access (optional) | Only if you declined the folders above; Hwik shows a link to the setting | Same as above |
+| Automation (Finder, loginwindow) | You first run Empty Trash, Restart, Shut Down or Log Out | Asking Finder to empty the Trash and macOS to show its restart, shut down or log out dialog |
 
 - On first launch from Applications, Hwik turns on Launch at Login, so macOS shows a "Login Item Added" notice. Turn it off in Settings → General.
 - Keep Awake needs no permission.
-- Hwik does not need Screen Recording, Input Monitoring or Automation. Global shortcuts use the standard hotkey API.
+- Hwik does not need Screen Recording or Input Monitoring. Global shortcuts use the standard hotkey API.
 - Hwik makes no network connections. Clipboard history and snippets stay on your Mac. Scripts you add run with your permissions and may trigger their own prompts.
 
 ## Build from source

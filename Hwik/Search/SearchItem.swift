@@ -71,6 +71,7 @@ struct SearchResult {
         case script(URL)
         case snippets
         case keepAwake
+        case system(SystemCommand)
     }
     enum Icon {
         case file(String)          // 경로 → NSWorkspace 아이콘

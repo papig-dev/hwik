@@ -31,6 +31,8 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>휴지통 비우기, 재시작, 시스템 종료, 로그아웃 명령을 실행하려면 필요합니다.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 papig.dev</string>
 </dict>
