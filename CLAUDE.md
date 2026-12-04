@@ -110,7 +110,7 @@
   **재시작·종료·로그아웃·휴지통 비우기·잠자기·잠금은 자동 시험에서 실행 금지**(사람이 확인).
 - `Power/KeepAwake` 잠자기 방지(2026-11-29): IOPMAssertion 직접(프로세스 없음). 기본 PreventUserIdleSystemSleep(`caffeinate -i`,
   화면은 꺼짐), 설정 "화면도 켜 두기"면 PreventUserIdleDisplaySleep(`-d`, UserDefaults `keepAwakeDisplay`). 런처 명령 ↩ = 켜기/끄기(끌 때까지),
-  메뉴 막대 하위 메뉴에 30분·1시간·2시간. 켜져 있으면 메뉴 막대 아이콘 오른쪽 아래에 점. 다시 열면 꺼진 상태(저장 안 함).
+  메뉴 막대 하위 메뉴에 30분·1시간·2시간. 켜져 있으면 메뉴 막대 아이콘 오른쪽 아래에 점. "끌 때까지"로 켜 둔 채 휙이 끝나면 다음 실행(업데이트·재설치·로그인) 때 다시 켬(`keepAwakeRestore`, 시간 제한·디버그 실행은 되살리지 않음). 켜고 끈 일은 출처(shortcut·command·footer·menu·settings·timer·restore)와 함께 notice 로그(category "power")로 디스크에 남음 — `log show --predicate 'subsystem == "dev.papig.hwik" AND category == "power"'`.
   잠에서 깨면 `expireIfNeeded`. 테스트는 가짜 `PowerAssertions`로(실제 전원 설정을 건드리지 않게).
 - 메인 메뉴(편집 ⌘Z/⇧⌘Z/⌘X/⌘C/⌘V/⌘A, 윈도우 ⌘W, 설정 ⌘,)를 단다 — 메뉴 막대엔 안 보이지만 이게 없으면 글 칸에서 복사·붙여넣기가 안 됨.
 - `Search/SearchItem` 초성 키: 띄어쓰기 있는 이름은 붙인 초성도(시스템 설정 → `ㅅㅅㅌㅅㅈ`, 2026-11-29 M6에서 발견).

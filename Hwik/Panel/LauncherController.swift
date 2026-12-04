@@ -75,7 +75,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
         panel.onCommandK = { [weak self] in self?.showActionsForSelection() ?? false }
         panel.onCommandY = { [weak self] in self?.toggleQuickLook() ?? false }
         panel.onShiftCommandC = { [weak self] in self?.copySelectedPath() ?? false }
-        panel.onShiftCommandA = { [weak self] in self?.runFooterItem(.keepAwake) ?? false }
+        panel.onShiftCommandA = { [weak self] in self?.runFooterItem(.keepAwake, source: .shortcut) ?? false }
         panel.onShiftCommandS = { [weak self] in self?.runFooterItem(.snippets) ?? false }
         panel.onShiftCommandF = { [weak self] in self?.runFooterItem(.files) ?? false }
         panel.onCommandN = { [weak self] in self?.newSnippet() ?? false }
@@ -299,25 +299,25 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
 
     /// 아래 띠 바로가기(누르거나 그 단축키). 검색 화면에서만.
     @discardableResult
-    private func runFooterItem(_ item: FooterItem) -> Bool {
+    private func runFooterItem(_ item: FooterItem, source: KeepAwake.Source = .footer) -> Bool {
         guard mode == .search else { return false }
         switch item {
         case .clipboard: pushMode(.clipboard)
         case .snippets: pushMode(.snippets)
         case .files: pushMode(.files)
-        case .keepAwake: toggleKeepAwake()
+        case .keepAwake: toggleKeepAwake(source: source)
         case .settings: openSettings()
         }
         return true
     }
 
     /// 잠자기 방지 켜기/끄기 + 알림. 패널은 그대로 둔다(아래 띠의 점이 바로 바뀜).
-    func toggleKeepAwake() {
+    func toggleKeepAwake(source: KeepAwake.Source) {
         let k = KeepAwake.shared
         if k.isOn {
-            k.stop()
+            k.stop(source: source)
             Toast.shared.show(L("keepawake.toast_off"), symbol: "moon.zzz.fill")
-        } else if k.start() {
+        } else if k.start(source: source) {
             Toast.shared.show(L(k.keepsDisplayOn ? "keepawake.toast_on_display" : "keepawake.toast_on"), symbol: "cup.and.saucer.fill")
         } else {
             Toast.shared.show(L("keepawake.toast_failed"), symbol: "exclamationmark.triangle.fill")
@@ -803,7 +803,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
         case .command(.keepAwake):
             engine.didChoose(r, query: query)
             hide(reason: "keepAwake")
-            toggleKeepAwake()
+            toggleKeepAwake(source: .command)
         case .snippet(let id):
             pasteSnippet(id, intoApp: true)
         case .command(.window(let a)):

@@ -65,6 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             KeepAwake.shared.expireIfNeeded()      // 잠든 사이에 끝날 시각이 지났으면
         }
+        // "끌 때까지"로 켜 둔 채 끝났으면(업데이트·재설치) 다시 켠다. 디버그 실행(화면 확인용)은 건드리지 않는다.
+        if !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-HwikDebug") }) {
+            KeepAwake.shared.restoreIfNeeded()
+        }
         snippetStore.load()
         engine.snippets = { [unowned self] in self.snippetStore.searchItems }
         launcher.snippetStore = snippetStore
@@ -271,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
         default: break
         }
         // -HwikDebugKeepAwake YES: 잠자기 방지를 켠 채로(아래 띠의 점 확인용, 앱이 끝나면 풀림)
-        if UserDefaults.standard.bool(forKey: "HwikDebugKeepAwake") { KeepAwake.shared.start() }
+        if UserDefaults.standard.bool(forKey: "HwikDebugKeepAwake") { KeepAwake.shared.start(source: .debug) }
         let modeName = UserDefaults.standard.string(forKey: "HwikDebugMode")
         let mode: LauncherController.Mode = ["clipboard": .clipboard, "files": .files, "snippets": .snippets][modeName ?? ""] ?? .search
         // -HwikDebugSettings general|clipboard|snippets|windows|scripts: 패널 대신 설정 창
@@ -518,12 +522,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
 
     @objc private func keepAwakeFromMenu(_ sender: NSMenuItem) {
         guard let d = sender.representedObject as? Double else { return }
-        if !KeepAwake.shared.start(for: d > 0 ? d : nil) {
+        if !KeepAwake.shared.start(for: d > 0 ? d : nil, source: .menu) {
             Toast.shared.show(L("keepawake.toast_failed"), symbol: "exclamationmark.triangle.fill")
         }
     }
 
-    @objc private func keepAwakeOff() { KeepAwake.shared.stop() }
+    @objc private func keepAwakeOff() { KeepAwake.shared.stop(source: .menu) }
 
     @objc private func toggleKeepAwakeDisplay() {
         KeepAwake.shared.keepsDisplayOn.toggle()      // onChange가 메뉴를 다시 만든다

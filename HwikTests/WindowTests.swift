@@ -170,6 +170,52 @@ final class KeepAwakeTests: XCTestCase {
         XCTAssertEqual(Array(p.live.values), ["PreventUserIdleSystemSleep"])
     }
 
+    func testRestoresOnlyUntilOff() {
+        let suite = "hwik.test.keepawake.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        defer { d.removePersistentDomain(forName: suite) }
+        let mk = { KeepAwake(power: FakePower(), defaults: d, now: { [unowned self] in self.clock }) }
+
+        // 끌 때까지 켠 채 끝남 → 다음 실행에서 다시 켜짐
+        mk().start(source: .shortcut)
+        let next = mk()
+        XCTAssertTrue(next.restoreIfNeeded())
+        XCTAssertTrue(next.isOn)
+        XCTAssertNil(next.until)
+
+        // 직접 끄면 되살리지 않음
+        next.stop(source: .shortcut)
+        XCTAssertFalse(mk().restoreIfNeeded())
+
+        // 시간을 정해 켠 것은 되살리지 않음
+        mk().start(for: 1800, source: .menu)
+        XCTAssertFalse(mk().restoreIfNeeded())
+
+        // 끌 때까지 → 시간 제한으로 바꾸면 표시가 지워짐, 시간이 다 돼 꺼져도 마찬가지
+        let k = mk()
+        k.start(source: .menu)
+        k.start(for: 600, source: .menu)
+        XCTAssertFalse(mk().restoreIfNeeded())
+        k.start(source: .menu)
+        k.start(for: 600, source: .menu)
+        clock = clock.addingTimeInterval(601)
+        k.expireIfNeeded()
+        XCTAssertFalse(k.isOn)
+        XCTAssertFalse(mk().restoreIfNeeded())
+
+        // 디버그 실행은 표시를 남기지 않음
+        mk().start(source: .debug)
+        XCTAssertFalse(mk().restoreIfNeeded())
+
+        // 되살리다 실패하면 표시를 지워 다음에 또 시도하지 않음
+        d.set(true, forKey: KeepAwake.restoreKey)
+        let broken = FakePower(); broken.fail = true
+        let k2 = KeepAwake(power: broken, defaults: d, now: { [unowned self] in self.clock })
+        XCTAssertFalse(k2.restoreIfNeeded())
+        XCTAssertFalse(k2.isOn)
+        XCTAssertFalse(d.bool(forKey: KeepAwake.restoreKey))
+    }
+
     func testFailedStartStaysOff() {
         let p = FakePower(), k = make(p)
         p.fail = true

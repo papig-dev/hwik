@@ -68,7 +68,7 @@ struct GeneralSettingsView: View {
             }
 
             Section {
-                Toggle(isOn: Binding(get: { keepAwake.isOn }, set: { if $0 { keepAwake.start() } else { keepAwake.stop() } })) {
+                Toggle(isOn: Binding(get: { keepAwake.isOn }, set: { if $0 { keepAwake.start(source: .settings) } else { keepAwake.stop(source: .settings) } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("command.keepawake"))
                         if keepAwake.isOn {
