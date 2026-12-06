@@ -63,6 +63,7 @@ struct SearchResult {
         case runScript(URL, arg: String?)
         case scriptItem(ScriptFilterItem)
         case snippet(UUID)
+        case showAll               // 제안 아래 "모두 보기": 전체 목록으로 펼친다
     }
     enum Command: Equatable {
         case clipboard

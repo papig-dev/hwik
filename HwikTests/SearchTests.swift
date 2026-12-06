@@ -251,6 +251,60 @@ final class SuggestionTests: XCTestCase {
         XCTAssertEqual(engine.suggestions(excluding: [apps[0].id]).map(\.title), ["B"])
         XCTAssertTrue(SearchEngine(frecency: Frecency(fileURL: nil), apps: { [] }).suggestions().isEmpty)
     }
+
+    /// 모두 보기: 앱 이름순 → 휙 명령(창 관리 제외) → 스크립트 → 스니펫, 위에 보인 제안은 빼고
+    func testBrowseAllOrderAndExclusions() {
+        let apps = [app("나무", daysAgo: nil), app("Zed", daysAgo: nil), app("Alpha", daysAgo: nil), app("Shown", daysAgo: nil)]
+        let engine = SearchEngine(frecency: Frecency(fileURL: nil), apps: { apps })
+        let scriptURL = URL(fileURLWithPath: "/tmp/s.sh")
+        var script = SearchItem(id: "script:s", kind: .command, title: "스크립트", subtitle: "", url: scriptURL, names: ["스크립트"])
+        script.command = .script(scriptURL)
+        engine.scripts = { [script] }
+        engine.snippets = { [SearchItem(id: "snippet:x", kind: .snippet, title: "today", subtitle: "",
+                                        url: URL(string: "hwik://snippet/\(UUID().uuidString)")!, names: ["today"])] }
+        let all = engine.browseAll(excluding: [apps[3].id])
+        let titles = all.map(\.title)
+        XCTAssertFalse(titles.contains("Shown"), "위에 보인 제안은 다시 안 나옴")
+        XCTAssertEqual(Array(titles.prefix(3)), ["Alpha", "Zed", "나무"].sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        XCTAssertFalse(all.contains { if case .command(.window) = $0.action { return true }; return false }, "창 관리 명령은 빠짐")
+        let firstCommand = all.firstIndex { if case .command = $0.action { return true }; return false }!
+        XCTAssertEqual(firstCommand, 3, "앱 다음에 명령")
+        XCTAssertEqual(all[all.count - 2].title, "스크립트")
+        XCTAssertEqual(all.last?.title, "today")
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count, "중복 없음")
+    }
+
+    func testBrowseAllSkipsSelf() {
+        let me = SearchEngine.selfPaths.first!
+        let apps = [SearchItem(id: me, kind: .app, title: "Hwik", subtitle: "", url: URL(fileURLWithPath: me), names: ["Hwik"])]
+        let engine = SearchEngine(frecency: Frecency(fileURL: nil), apps: { apps })
+        XCTAssertFalse(engine.browseAll().contains { $0.id == me })
+    }
+
+    func testShowAllRow() {
+        let r = SearchEngine.showAllResult(count: 152)
+        XCTAssertEqual(r.action, .showAll)
+        XCTAssertTrue(r.subtitle.contains("152"))
+        XCTAssertEqual(ResultsView.kind(of: .showAll), "↓")
+        XCTAssertEqual(LauncherController.hints(for: .showAll).map(\.key), ["↩"])
+    }
+}
+
+final class ResultsMoveTests: XCTestCase {
+    private func view(_ n: Int) -> ResultsView {
+        let v = ResultsView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
+        v.show((0..<n).map { SearchResult(id: "\($0)", title: "\($0)", subtitle: "", icon: .symbol("x"), action: .copy("\($0)"), score: 0) })
+        return v
+    }
+
+    func testWrapsByDefaultButNotWhenBrowsing() {
+        let v = view(3)
+        v.move(-1); XCTAssertEqual(v.selectedIndex, 2, "기본: 맨 위에서 ↑ → 맨 아래")
+        v.move(1); XCTAssertEqual(v.selectedIndex, 0, "기본: 맨 아래에서 ↓ → 맨 위")
+        v.move(-1, wraps: false); XCTAssertEqual(v.selectedIndex, 0, "펼친 목록: 맨 위에서 멈춤")
+        v.select(2)
+        v.move(1, wraps: false); XCTAssertEqual(v.selectedIndex, 2, "펼친 목록: 맨 아래에서 멈춤")
+    }
 }
 
 final class IconCacheTests: XCTestCase {

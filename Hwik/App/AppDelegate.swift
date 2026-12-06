@@ -303,6 +303,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
                     self?.launcher.debugSetQuery(q)
                 }
             }
+            // -HwikDebugDown N: 마지막 입력 뒤 ↓를 N번(0.3초 간격, "모두 보기" 펼침 확인)
+            let downs = UserDefaults.standard.integer(forKey: "HwikDebugDown")
+            for i in 0..<max(0, downs) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + gap * Double(steps.count - 1) + 0.3 * Double(i + 1)) { [weak self] in
+                    self?.launcher.debugMoveDown()
+                }
+            }
             // -HwikDebugActions YES: 마지막 입력 뒤 ⌘K(동작 목록)
             if UserDefaults.standard.bool(forKey: "HwikDebugActions") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + gap * Double(steps.count) + 0.3) { [weak self] in

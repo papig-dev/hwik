@@ -130,6 +130,41 @@ final class SearchEngine {
         return picked.enumerated().map { i, item in result(item, score: limit - i) }
     }
 
+    /// 제안 아래 "모두 보기"로 펼친 목록: 앱(이름순) → 휙 명령(정한 순서) → 스크립트 → 스니펫(이름순).
+    /// 창 관리 명령은 둘러볼 때 잡음이라 뺀다(검색하면 나옴). 위에 이미 보인 제안(excluding)과 휙 자신도 뺀다.
+    func browseAll(excluding shown: Set<String> = []) -> [SearchResult] {
+        var apps: [SearchItem] = [], commands: [SearchItem] = [], scripts: [SearchItem] = [], snippets: [SearchItem] = []
+        for item in browsable(excluding: shown) {
+            switch (item.kind, item.command) {
+            case (.app, _): apps.append(item)
+            case (.snippet, _): snippets.append(item)
+            case (.command, .script?): scripts.append(item)
+            case (.command, _): commands.append(item)
+            }
+        }
+        let byName: (SearchItem, SearchItem) -> Bool = { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        let items = apps.sorted(by: byName) + commands + scripts.sorted(by: byName) + snippets.sorted(by: byName)
+        return items.map { result($0, score: 0) }
+    }
+
+    /// 펼치면 몇 개가 더 나오나(접힌 "모두 보기" 줄의 부제용 — 정렬·결과 만들기 없이 세기만)
+    func browseCount(excluding shown: Set<String> = []) -> Int { browsable(excluding: shown).count }
+
+    private func browsable(excluding shown: Set<String>) -> [SearchItem] {
+        let excluded = shown.union(Self.selfPaths)
+        return catalog.filter { item in
+            if excluded.contains(item.id) { return false }
+            if case .window? = item.command { return false }
+            return true
+        }
+    }
+
+    /// "모두 보기" 줄. 누르거나(↩) 그 줄에서 ↓를 누르면 browseAll로 펼친다.
+    static func showAllResult(count: Int) -> SearchResult {
+        SearchResult(id: "hwik:show-all", title: L("launcher.show_all"), subtitle: L("launcher.show_all.subtitle", ["n": count]),
+                     icon: .tile("square.grid.2x2", .graphite), action: .showAll, score: 0)
+    }
+
     static func tileColor(_ c: SearchResult.Command?) -> SearchResult.TileColor {
         switch c {
         case .clipboard?: return .blue
@@ -150,7 +185,7 @@ final class SearchEngine {
         switch result.action {
         case .openApp, .command, .snippet: frecency.record(id: result.id, query: query)
         case .runScript(let url, _): frecency.record(id: "hwik:script." + url.lastPathComponent, query: query)
-        case .copy, .clip, .openFile, .file, .openWith, .moveTo, .openURL, .scriptItem: break
+        case .copy, .clip, .openFile, .file, .openWith, .moveTo, .openURL, .scriptItem, .showAll: break
         }
     }
 }

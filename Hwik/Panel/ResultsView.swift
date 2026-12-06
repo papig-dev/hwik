@@ -59,11 +59,13 @@ final class ResultsView: NSScrollView, NSTableViewDataSource, NSTableViewDelegat
         refreshHints()
     }
 
-    /// 위/아래(끝에서 반대쪽으로 넘어감)
-    func move(_ delta: Int) {
+    /// 위/아래. wraps면 끝에서 반대쪽으로 넘어간다(긴 목록에선 끄는 게 낫다: 맨 위에서 ↑로 170번째로 가면 어색함).
+    func move(_ delta: Int, wraps: Bool = true) {
         guard !results.isEmpty else { return }
         var r = table.selectedRow + delta
-        if r < 0 { r = results.count - 1 } else if r >= results.count { r = 0 }
+        if wraps {
+            if r < 0 { r = results.count - 1 } else if r >= results.count { r = 0 }
+        }
         select(r)
     }
 
@@ -124,6 +126,7 @@ final class ResultsView: NSScrollView, NSTableViewDataSource, NSTableViewDelegat
         case .openWith: return L("kind.app")
         case .moveTo: return L("kind.folder")
         case .openURL: return L("kind.settings")
+        case .showAll: return "↓"
         case .clip, .file, .scriptItem: return ""
         }
     }
@@ -151,7 +154,11 @@ final class ResultsView: NSScrollView, NSTableViewDataSource, NSTableViewDelegat
     }
 
     @objc private func clicked() {
-        if table.clickedRow >= 0 { select(table.clickedRow) }
+        let row = table.clickedRow
+        guard row >= 0 else { return }
+        select(row)
+        // "모두 보기"는 버튼처럼 한 번 눌러 펼친다(다른 줄은 두 번 눌러 실행)
+        if results.indices.contains(row), results[row].action == .showAll { onActivate?(row) }
     }
 
     @objc private func doubleClicked() {

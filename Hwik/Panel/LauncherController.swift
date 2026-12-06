@@ -61,6 +61,8 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
     private let log = Logger(subsystem: "dev.papig.hwik", category: "panel")
     private var showStartedAt: CFTimeInterval = 0
     private var lastQuery = ""
+    /// 빈 입력에서 "모두 보기"로 전체 목록을 펼쳤는지. 글자를 치거나 모드가 바뀌거나 다시 열면 접힌다.
+    private var browsingAll = false
 
     var isVisible: Bool { panel.isVisible }
 
@@ -243,6 +245,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
 
     private func setMode(_ m: Mode) {
         mode = m
+        browsingAll = false
         applySplit()
         resultsView.showsKinds = m != .snippets
         switch m {
@@ -387,10 +390,27 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
                 results = resultsView.results.filter { if case .scriptItem = $0.action { return true } else { return false } }
             } else {
                 // 입력이 비었으면 제안(자주·최근 쓴 앱, 기본 4개 — 설정에서 끄거나 개수 변경). 첫 줄이 선택돼 있어 ↩로 바로 실행, ↓로 내려간다.
+                // 제안 아래 "모두 보기" 줄 → ↓·↩로 펼치면 앱·명령 전체(제안을 꺼 뒀으면 줄은 없고 ↓로 바로 펼침).
                 let suggesting = text.trimmingCharacters(in: .whitespaces).isEmpty
                 typealias P = SearchEngine.SuggestionPrefs
-                results = suggesting ? (P.shown ? engine.suggestions(limit: P.count) : []) : engine.search(text)
-                if suggesting && !results.isEmpty { headerText = L("launcher.suggestions") }
+                if suggesting {
+                    let shown = P.shown ? engine.suggestions(limit: P.count) : []
+                    let shownIDs = Set(shown.map(\.id))
+                    if browsingAll {
+                        results = shown + engine.browseAll(excluding: shownIDs)
+                        headerText = shown.isEmpty ? L("launcher.all_items") : L("launcher.suggestions") + " · " + L("launcher.all_items")
+                    } else {
+                        results = shown
+                        if !shown.isEmpty {
+                            let more = engine.browseCount(excluding: shownIDs)
+                            if more > 0 { results.append(SearchEngine.showAllResult(count: more)) }
+                            headerText = L("launcher.suggestions")
+                        }
+                    }
+                } else {
+                    browsingAll = false
+                    results = engine.search(text)
+                }
                 // "키워드 인자"면 그 스크립트를 인자와 함께 맨 위에
                 if let (script, arg) = keywordScript(text), !arg.isEmpty {
                     results.insert(Self.scriptRunResult(script, arg: arg), at: 0)
@@ -475,6 +495,9 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
 
     /// 개발용: 지금 선택한 결과에서 ⌘K
     func debugCommandK() { _ = showActionsForSelection() }
+
+    /// 개발용: ↓ 키와 같은 동작
+    func debugMoveDown() { moveDown() }
     #endif
 
     private func resize() {
@@ -619,6 +642,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
         case .runScript: return [(L("hint.run"), "↩")]
         case .scriptItem(let item): return item.opensSomething ? [(L("hint.open"), "↩")] : (item.arg == nil ? [] : [(L("hint.copy"), "↩")])
         case .snippet: return [(L("hint.paste"), "↩"), (L("hint.copy_only"), "⌘↩"), (L("hint.edit"), "⌘E")]
+        case .showAll: return [(L("hint.show_all"), "↩")]
         }
     }
 
@@ -777,6 +801,9 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
         let r = results[row]
         let query = lastQuery
         switch r.action {
+        case .showAll:
+            expandAll()
+            return
         case .openApp(let url):
             hide(reason: "launch")
             let config = NSWorkspace.OpenConfiguration()
@@ -1099,6 +1126,38 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
         return true
     }
 
+    // MARK: 모두 보기
+
+    /// ↓로 펼칠 자리인가: 빈 입력의 검색 화면에서 "모두 보기" 줄에 있거나, 제안을 꺼 둬서 목록이 비었을 때
+    private var canExpandWithDown: Bool {
+        guard mode == .search, !browsingAll, currentText.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        let results = resultsView.results, row = resultsView.selectedIndex
+        if results.isEmpty { return true }
+        return results.indices.contains(row) && results[row].action == .showAll
+    }
+
+    /// ↓: "모두 보기" 줄(또는 빈 목록)이면 펼치고, 아니면 한 칸 아래로
+    private func moveDown() {
+        if canExpandWithDown { expandAll() } else { resultsView.move(1, wraps: !browsingAll) }
+    }
+
+    /// "모두 보기" 줄 자리에 전체 목록을 펴고, 그 자리(새로 나온 첫 줄)를 고른다
+    private func expandAll() {
+        let row = resultsView.results.firstIndex { $0.action == .showAll } ?? 0
+        browsingAll = true
+        lastQuery = "\u{0}"
+        updateResults(currentText)
+        resultsView.select(row)
+        log.info("browse all: \(self.resultsView.results.count) items")
+    }
+
+    /// Esc: 펼친 목록을 다시 제안 + "모두 보기"로 접는다
+    private func collapseAll() {
+        browsingAll = false
+        lastQuery = "\u{0}"
+        updateResults(currentText)
+    }
+
     // MARK: 미리보기(Quick Look)
 
     private var previewURL: URL?
@@ -1147,7 +1206,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
             if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
                 QLPreviewPanel.shared().orderOut(nil)
             } else if currentText.isEmpty {
-                if !popMode() { hide(reason: "esc") }
+                if browsingAll { collapseAll() } else if !popMode() { hide(reason: "esc") }
             } else {
                 field.stringValue = ""
                 updateResults("")
@@ -1157,10 +1216,10 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
             activate(row: resultsView.selectedIndex)
             return true
         case #selector(NSResponder.moveUp(_:)):
-            resultsView.move(-1)
+            resultsView.move(-1, wraps: !browsingAll)
             return true
         case #selector(NSResponder.moveDown(_:)):
-            resultsView.move(1)
+            moveDown()
             return true
         default:
             return false

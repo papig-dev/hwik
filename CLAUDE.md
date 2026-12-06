@@ -31,6 +31,10 @@
   `Query`/`ItemMatcher`(이름, 한글 상태 오타, 영어 상태 오타·조합 중 글자, 초성) · `Frecency`(usage.json, 입력별 선택 학습) ·
   `SearchEngine`(공급원 합치기·정렬, 빈 입력이면 `suggestions()` = 휙 사용 기록 순 → 모자라면 macOS kMDItemLastUsedDate 순,
   기본 4개(설정 → 일반에서 끄기·1~8개, `SuggestionPrefs` = UserDefaults `suggestionsShown`·`suggestionsCount`), 휙 자신 제외. 마지막 실행 시각은 패널 열 때 백그라운드로 갱신, 1분에 한 번)
+  - **모두 보기**(2026-12-06): 제안 아래 "모두 보기 · 앱·명령 N개 더" 줄(`.showAll`). 그 줄에서 ↓·↩·한 번 클릭 → `browseAll` 펼침
+    (앱 이름순 → 휙 명령 → 스크립트 → 스니펫, 창 관리 명령·위 제안·휙 자신 제외). 펼친 동안 ↑↓는 끝에서 안 넘어감, Esc는 접기,
+    글자 입력·모드 변경·다시 열기면 접힘. 제안을 꺼 두면 줄은 없고 빈 화면에서 ↓로 바로 펼침. 접힌 상태는 `browseCount`(세기만).
+    빈 입력 첫 검색 시간은 넣기 전과 같음(Debug 10~16ms).
 - `Providers/` `AppIndex`(앱 폴더 훑기, 이름: ko.lproj/InfoPlist.strings → InfoPlist.loctable → 파일 이름, 폴더 감시로 재색인,
   같은 번들 ID는 하나만) · `Calculator`(자체 파서, NSExpression 금지)
 
@@ -146,6 +150,7 @@
   `-HwikDebugActions YES`면 마지막에 ⌘K(동작 목록). 모드는 `clipboard|files|snippets`.
 - `-HwikDebugSettings general|clipboard|snippets|windows|scripts` → 패널 대신 설정 창(`-HwikDebugQuery`도 같이 줘야 뜸). `-HwikDebugSnippetsFile 경로` → 시험용 스니펫 파일
   (실제 `~/.config/hwik/snippets.json`을 건드리지 않게).
+- `-HwikDebugDown N` → 마지막 입력 뒤 ↓를 N번(실제 ↓와 같은 코드, "모두 보기" 확인: 제안 4개면 4 = 그 줄, 5 = 펼침).
 - `-HwikDebugKeepAwake YES` → 잠자기 방지를 켠 채로(하단 점 확인용). `-footerShows.snippets YES` 처럼 하단 바로가기도 이번 실행만 바꿀 수 있다.
   `-HwikDebugQuery`가 있으면 단축키 등록 실패 경고를 띄우지 않는다(설치된 휙이 같은 단축키를 쥐고 있어도 화면이 막히지 않게).
   설치된 휙(/Applications)은 끄지 말 것 — 시험용만 `pkill -f build/.../Debug/Hwik.app` 처럼 경로로 골라 끈다.
