@@ -70,9 +70,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
             KeepAwake.shared.expireIfNeeded()      // 잠든 사이에 끝날 시각이 지났으면
         }
         // "끌 때까지"로 켜 둔 채 끝났으면(업데이트·재설치) 다시 켠다. 디버그 실행(화면 확인용)은 건드리지 않는다.
-        if !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-HwikDebug") }) {
-            KeepAwake.shared.restoreIfNeeded()
-        }
+        #if DEBUG
+        let debugRun = ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-HwikDebug") })
+        #else
+        let debugRun = false
+        #endif
+        if !debugRun { KeepAwake.shared.restoreIfNeeded() }
         snippetStore.load()
         engine.snippets = { [unowned self] in self.snippetStore.searchItems }
         launcher.snippetStore = snippetStore

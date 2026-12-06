@@ -281,6 +281,26 @@ final class SuggestionTests: XCTestCase {
         XCTAssertFalse(engine.browseAll().contains { $0.id == me })
     }
 
+    /// 재시동·종료·로그아웃·휴지통 비우기는 자주 써도 제안(↩ 한 번 자리)에 안 뜨고, 모두 보기에선 명령 맨 뒤
+    func testDestructiveSystemCommandsNotSuggested() {
+        let engine = SearchEngine(frecency: Frecency(fileURL: nil), apps: { [] })
+        func cmd(_ c: SystemCommand) -> SearchResult {
+            SearchResult(id: "hwik:system.\(c.rawValue)", title: "", subtitle: "", icon: .symbol("x"), action: .command(.system(c)), score: 0)
+        }
+        for _ in 0..<5 { engine.didChoose(cmd(.restart), query: "") }
+        engine.didChoose(cmd(.lock), query: "")
+        let ids = engine.suggestions(excluding: []).map(\.id)
+        XCTAssertFalse(ids.contains("hwik:system.restart"))
+        XCTAssertTrue(ids.contains("hwik:system.lock"), "잠금처럼 되돌릴 수 있는 건 제안해도 됨")
+        let all = engine.browseAll()
+        let destructive = all.indices.filter { if case .command(.system(let c)) = all[$0].action { return c.isDestructive }; return false }
+        let safeCommands = all.indices.filter { i in
+            if case .command(let c) = all[i].action { if case .system(let s) = c { return !s.isDestructive }; return true }; return false
+        }
+        XCTAssertEqual(destructive.count, 4)
+        XCTAssertLessThan(safeCommands.max()!, destructive.min()!, "위험한 명령은 명령 묶음 맨 뒤")
+    }
+
     func testShowAllRow() {
         let r = SearchEngine.showAllResult(count: 152)
         XCTAssertEqual(r.action, .showAll)
@@ -295,6 +315,16 @@ final class ResultsMoveTests: XCTestCase {
         let v = ResultsView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
         v.show((0..<n).map { SearchResult(id: "\($0)", title: "\($0)", subtitle: "", icon: .symbol("x"), action: .copy("\($0)"), score: 0) })
         return v
+    }
+
+    /// 제안 8개(최대) + "모두 보기"면 9줄 다 보이게, 그 밖엔 8줄까지
+    func testShowAllRowNotHiddenBelowEightSuggestions() {
+        let v = ResultsView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
+        let rows = (0..<8).map { SearchResult(id: "\($0)", title: "", subtitle: "", icon: .symbol("x"), action: .copy(""), score: 0) }
+        v.show(rows); let eight = v.preferredHeight
+        v.show(rows + [SearchEngine.showAllResult(count: 3)]); let withRow = v.preferredHeight
+        XCTAssertEqual(withRow - eight, ResultsView.rowHeight + 2, accuracy: 0.5)
+        v.show(rows + rows); XCTAssertEqual(v.preferredHeight, eight, accuracy: 0.5)
     }
 
     func testWrapsByDefaultButNotWhenBrowsing() {

@@ -26,7 +26,7 @@
 
 ## Features
 
-- **Apps**: search by name, Korean initial consonants (`ㅋㅋㅇㅌ` → KakaoTalk) or names typed in the Korean layout (`초개ㅡㄷ` → Chrome). Frequently used apps rank first.
+- **Apps**: search by name, Korean initial consonants (`ㅋㅋㅇㅌ` → KakaoTalk) or names typed in the Korean layout (`초개ㅡㄷ` → Chrome). Frequently used apps rank first. On an empty search, **Show All** (↓) below the suggestions lists every app and command.
 - **Calculator**: type `1,200*12+340` or `sqrt(16)`. Return copies the result.
 - **Clipboard history**: text, images and files, with pinning, search and preview. Password manager copies are never recorded. Set how many and how long to keep in Settings → Clipboard.
 - **Snippets**: search by name or keyword and paste. Fills `{date}` `{time}` `{clipboard}` `{cursor}` and restores your clipboard.
@@ -34,7 +34,7 @@
 - **Files**: start with `'` to search with Spotlight. ⌘K opens actions: Show in Finder, Quick Look, Move to…, Copy Path, Move to Trash.
 - **Scripts**: drop a file in `~/.config/hwik/scripts` and it becomes a command. Alfred Script Filter JSON works.
 - **System commands**: Sleep, Lock Screen, Turn Off Display, Screen Saver, Eject All Disks, Empty Trash, Restart, Shut Down and Log Out. Restart, Shut Down and Log Out show the macOS confirmation first; Empty Trash asks first.
-- **Keep Awake**: like `caffeinate`, keeps your Mac from sleeping until you turn it off or for 30 min–2 h. Toggle it with ⇧⌘A in the search panel; a green dot in the bottom bar shows it's on. The display can sleep while work continues, or stay on if you choose.
+- **Keep Awake**: like `caffeinate`, keeps your Mac from sleeping until you turn it off or for 30 min–2 h. Toggle it with ⇧⌘A in the search panel; a green dot in the bottom bar shows it's on. The display can sleep while work continues, or stay on if you choose. If it was on until turned off, it comes back on after Hwik restarts (update or login).
 - **Languages**: English and Korean, plus your own JSON language packs.
 
 <p align="center">

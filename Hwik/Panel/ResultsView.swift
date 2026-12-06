@@ -17,6 +17,8 @@ final class ResultsView: NSScrollView, NSTableViewDataSource, NSTableViewDelegat
     var showsKinds = true
 
     var selectedIndex: Int { table.selectedRow }
+    /// "모두 보기"를 한 번 눌러 펼친 직후의 두 번째 클릭(습관적 더블클릭)이 펼쳐진 줄을 실행하지 않게
+    private var ignoreDoubleClickUntil: TimeInterval = 0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -71,7 +73,9 @@ final class ResultsView: NSScrollView, NSTableViewDataSource, NSTableViewDelegat
 
     var preferredHeight: CGFloat {
         guard !results.isEmpty else { return 0 }
-        let rows = results.prefix(Self.maxVisibleRows)
+        // 제안이 최대(8개)일 때 그 아래 "모두 보기" 줄까지는 보이게 한 줄 더
+        let extra = results.count == Self.maxVisibleRows + 1 && results.last?.action == .showAll ? 1 : 0
+        let rows = results.prefix(Self.maxVisibleRows + extra)
         return rows.reduce(0) { $0 + height(of: $1) + table.intercellSpacing.height } + 8
     }
 
@@ -158,10 +162,14 @@ final class ResultsView: NSScrollView, NSTableViewDataSource, NSTableViewDelegat
         guard row >= 0 else { return }
         select(row)
         // "모두 보기"는 버튼처럼 한 번 눌러 펼친다(다른 줄은 두 번 눌러 실행)
-        if results.indices.contains(row), results[row].action == .showAll { onActivate?(row) }
+        if results.indices.contains(row), results[row].action == .showAll {
+            ignoreDoubleClickUntil = ProcessInfo.processInfo.systemUptime + NSEvent.doubleClickInterval
+            onActivate?(row)
+        }
     }
 
     @objc private func doubleClicked() {
+        guard ProcessInfo.processInfo.systemUptime > ignoreDoubleClickUntil else { return }
         if table.clickedRow >= 0 { onActivate?(table.clickedRow) }
     }
 }

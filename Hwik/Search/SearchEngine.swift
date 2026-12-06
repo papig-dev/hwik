@@ -114,7 +114,12 @@ final class SearchEngine {
 
     /// 입력이 비었을 때 보여줄 제안: 휙에서 자주·최근 실행한 앱 → 모자라면 macOS 마지막 실행 시각 순.
     func suggestions(limit: Int = 4, excluding excluded: Set<String> = SearchEngine.selfPaths) -> [SearchResult] {
-        let items = catalog.filter { !excluded.contains($0.id) }
+        // 재시동·종료·로그아웃·휴지통 비우기는 한 번 썼다고 열 때마다 맨 위에 두지 않는다(↩ 한 번에 실행되는 자리)
+        let items = catalog.filter { item in
+            if excluded.contains(item.id) { return false }
+            if case .system(let c)? = item.command, c.isDestructive { return false }
+            return true
+        }
         var picked: [SearchItem] = items
             .map { ($0, frecency.usage(id: $0.id)) }
             .filter { $0.1 > 0 }
@@ -130,7 +135,7 @@ final class SearchEngine {
         return picked.enumerated().map { i, item in result(item, score: limit - i) }
     }
 
-    /// 제안 아래 "모두 보기"로 펼친 목록: 앱(이름순) → 휙 명령(정한 순서) → 스크립트 → 스니펫(이름순).
+    /// 제안 아래 "모두 보기"로 펼친 목록: 앱(이름순) → 휙 명령(정한 순서, 위험한 것은 끝) → 스크립트 → 스니펫(이름순).
     /// 창 관리 명령은 둘러볼 때 잡음이라 뺀다(검색하면 나옴). 위에 이미 보인 제안(excluding)과 휙 자신도 뺀다.
     func browseAll(excluding shown: Set<String> = []) -> [SearchResult] {
         var apps: [SearchItem] = [], commands: [SearchItem] = [], scripts: [SearchItem] = [], snippets: [SearchItem] = []
@@ -143,7 +148,10 @@ final class SearchEngine {
             }
         }
         let byName: (SearchItem, SearchItem) -> Bool = { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        let items = apps.sorted(by: byName) + commands + scripts.sorted(by: byName) + snippets.sorted(by: byName)
+        // 위험한 시스템 명령은 명령 묶음 맨 뒤로
+        let isDestructive: (SearchItem) -> Bool = { if case .system(let c)? = $0.command { return c.isDestructive }; return false }
+        let ordered = commands.filter { !isDestructive($0) } + commands.filter(isDestructive)
+        let items = apps.sorted(by: byName) + ordered + scripts.sorted(by: byName) + snippets.sorted(by: byName)
         return items.map { result($0, score: 0) }
     }
 

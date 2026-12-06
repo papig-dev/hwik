@@ -342,8 +342,14 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
     /// 색인이 바뀌면(앱 설치 등) 보이는 중일 때 다시 검색
     func refresh() {
         guard panel.isVisible else { return }
+        let row = resultsView.selectedIndex
+        let selectedID = resultsView.results.indices.contains(row) ? resultsView.results[row].id : nil
         lastQuery = "\u{0}"
         updateResults(currentText)
+        // 앱 업데이트·스크립트 변경으로 다시 그려도 보던 줄은 그대로(긴 "모두 보기" 목록에서 맨 위로 튀지 않게)
+        if let selectedID, let i = resultsView.results.firstIndex(where: { $0.id == selectedID }), i != resultsView.selectedIndex {
+            resultsView.select(i)
+        }
     }
 
     // MARK: 검색
@@ -380,6 +386,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
 
         switch mode {
         case .search:
+            if !text.isEmpty { browsingAll = false }     // 무엇이든 입력하면(공백·' 포함) 접는다
             if let fq = Self.inlineFileQuery(text) {
                 startFileSearch(fq, foldersOnly: false)
                 headerText = L("launcher.searching_files")
@@ -398,7 +405,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
                     let shownIDs = Set(shown.map(\.id))
                     if browsingAll {
                         results = shown + engine.browseAll(excluding: shownIDs)
-                        headerText = shown.isEmpty ? L("launcher.all_items") : L("launcher.suggestions") + " · " + L("launcher.all_items")
+                        headerText = L("launcher.all_items")
                     } else {
                         results = shown
                         if !shown.isEmpty {
@@ -408,7 +415,6 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
                         }
                     }
                 } else {
-                    browsingAll = false
                     results = engine.search(text)
                 }
                 // "키워드 인자"면 그 스크립트를 인자와 함께 맨 위에
@@ -655,6 +661,9 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
             FooterView.Hint(label: h.label, key: h.key, action: { [weak self] in self?.runHint(h.key) })
         }
         var left: [FooterView.Hint] = []
+        if mode == .search && browsingAll {
+            left.append(.init(label: L("footer.collapse"), key: "esc", action: { [weak self] in self?.collapseAll() }))
+        }
         if mode == .search {
             for item in FooterItem.allCases where item.isShown {
                 guard let key = item == .clipboard ? clipboardHotKeyDisplay : item.fixedKey else { continue }
@@ -1148,6 +1157,7 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
         lastQuery = "\u{0}"
         updateResults(currentText)
         resultsView.select(row)
+        updateFooter()
         log.info("browse all: \(self.resultsView.results.count) items")
     }
 
@@ -1156,6 +1166,8 @@ final class LauncherController: NSObject, NSWindowDelegate, NSTextFieldDelegate,
         browsingAll = false
         lastQuery = "\u{0}"
         updateResults(currentText)
+        if let i = resultsView.results.firstIndex(where: { $0.action == .showAll }) { resultsView.select(i) }
+        updateFooter()
     }
 
     // MARK: 미리보기(Quick Look)
