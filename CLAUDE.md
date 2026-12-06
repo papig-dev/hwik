@@ -112,6 +112,10 @@
   화면은 꺼짐), 설정 "화면도 켜 두기"면 PreventUserIdleDisplaySleep(`-d`, UserDefaults `keepAwakeDisplay`). 런처 명령 ↩ = 켜기/끄기(끌 때까지),
   메뉴 막대 하위 메뉴에 30분·1시간·2시간. 켜져 있으면 메뉴 막대 아이콘 오른쪽 아래에 점. "끌 때까지"로 켜 둔 채 휙이 끝나면 다음 실행(업데이트·재설치·로그인) 때 다시 켬(`keepAwakeRestore`, 시간 제한·디버그 실행은 되살리지 않음). 켜고 끈 일은 출처(shortcut·command·footer·menu·settings·timer·restore)와 함께 notice 로그(category "power")로 디스크에 남음 — `log show --predicate 'subsystem == "dev.papig.hwik" AND category == "power"'`.
   잠에서 깨면 `expireIfNeeded`. 테스트는 가짜 `PowerAssertions`로(실제 전원 설정을 건드리지 않게).
+- `App/TerminalEnv` (2026-12-06) 터미널에서 `open`으로 띄우면 그 세션 변수(HERDR_*·TMUX·GHOSTTY_*·TERM_PROGRAM 등)가 휙에 들어오고
+  휙이 여는 앱·스크립트까지 물려받았다(실측: herdr 패널에서 `open` → 10개). `main()` 맨 처음에 `unsetenv`, 지운 목록은
+  `cleared terminal env:` 로그. `install.sh`의 `open`도 같은 변수를 빼고 실행. 목록은 dusktty `pty.rs` INHERITED + 터미널 종류 변수.
+  `ps eww`는 처음 환경을 보여 주므로 지운 뒤에도 남아 보인다(확인은 로그로).
 - 메인 메뉴(편집 ⌘Z/⇧⌘Z/⌘X/⌘C/⌘V/⌘A, 윈도우 ⌘W, 설정 ⌘,)를 단다 — 메뉴 막대엔 안 보이지만 이게 없으면 글 칸에서 복사·붙여넣기가 안 됨.
 - `Search/SearchItem` 초성 키: 띄어쓰기 있는 이름은 붙인 초성도(시스템 설정 → `ㅅㅅㅌㅅㅈ`, 2026-11-29 M6에서 발견).
 - `Panel/Toast` 동작 결과 짧은 알림(1.4초).

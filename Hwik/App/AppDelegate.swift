@@ -4,7 +4,11 @@ import os
 
 @main
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, SettingsActions {
+    /// 시작할 때 지운 터미널 세션 변수(`TerminalEnv`)
+    private static var scrubbedEnv: [String] = []
+
     static func main() {
+        scrubbedEnv = TerminalEnv.scrub()   // 무엇보다 먼저: 휙이 여는 앱·스크립트가 터미널 세션을 물려받지 않게
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
@@ -118,6 +122,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
         appIndex.start()
         launcher.warmUp()
         LoginItem.enableOnFirstInstall()
+        if !Self.scrubbedEnv.isEmpty {
+            log.info("cleared terminal env: \(Self.scrubbedEnv.joined(separator: " "), privacy: .public)")
+        }
         log.info("launched from \(Bundle.main.bundleURL.path, privacy: .public), accessibility \(AXIsProcessTrusted() ? "trusted" : "not trusted", privacy: .public), login item \(LoginItem.isEnabled ? "on" : "off", privacy: .public)")
     }
 
