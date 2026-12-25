@@ -185,16 +185,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
 
     // MARK: 창 관리
 
-    /// 시스템 명령: 휴지통 비우기는 먼저 묻고, 나머지는 바로(재시작·종료·로그아웃은 macOS가 확인창을 띄운다)
+    private var checkingTrash = false
+
+    /// 시스템 명령: 휴지통 비우기는 먼저 묻고(비어 있으면 알림만), 나머지는 바로(재시작·종료·로그아웃은 macOS가 확인창을 띄운다)
     private func runSystemCommand(_ c: SystemCommand) {
-        if c.needsConfirmation {
+        guard c.needsConfirmation else { return performSystemCommand(c) }
+        guard !checkingTrash else { return }        // 답을 기다리는 중에 또 누르면 확인창이 겹친다
+        checkingTrash = true
+        SystemCommands.checkTrash { [weak self] state in
+            guard let self else { return }
+            defer { self.checkingTrash = false }
+            switch state {
+            case .empty: return Toast.shared.show(L("system.empty_trash.none"), symbol: c.symbol)
+            case .denied:
+                return Toast.shared.show(L("system.automation_denied", ["name": c.title]), symbol: "exclamationmark.triangle.fill")
+            case .hasItems, .unknown: break
+            }
             let alert = NSAlert()
             alert.messageText = L("system.empty_trash.confirm")
             alert.informativeText = L("system.empty_trash.confirm_detail")
             alert.addButton(withTitle: L("system.empty_trash.button")).hasDestructiveAction = true
             alert.addButton(withTitle: L("common.cancel"))
-            guard runAlert(alert) == .alertFirstButtonReturn else { return }
+            guard self.runAlert(alert) == .alertFirstButtonReturn else { return }
+            self.performSystemCommand(c)
         }
+    }
+
+    private func performSystemCommand(_ c: SystemCommand) {
         SystemCommands.run(c) { outcome in
             switch outcome {
             case .done(let text?): Toast.shared.show(text, symbol: c.symbol)

@@ -302,6 +302,7 @@
     "system.empty_trash.button": "휴지통 비우기",
     "system.empty_trash.confirm": "휴지통을 비울까요?",
     "system.empty_trash.confirm_detail": "휴지통의 항목이 영구히 지워집니다. 되돌릴 수 없습니다.",
+    "system.empty_trash.none": "휴지통이 비어 있습니다",
     "system.empty_trash.subtitle": "먼저 묻고 비우기",
     "system.failed": "실패: ‘{name}’",
     "system.lock": "화면 잠금",

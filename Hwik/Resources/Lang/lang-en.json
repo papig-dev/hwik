@@ -312,6 +312,7 @@
     "system.empty_trash.button": "Empty Trash",
     "system.empty_trash.confirm": "Empty the Trash?",
     "system.empty_trash.confirm_detail": "Items in the Trash will be deleted permanently. This can't be undone.",
+    "system.empty_trash.none": "Trash is already empty",
     "system.empty_trash.subtitle": "Asks to confirm",
     "system.failed": "Failed: “{name}”",
     "system.lock": "Lock Screen",

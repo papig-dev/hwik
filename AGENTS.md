@@ -20,7 +20,7 @@ macOS 메뉴 막대 런처. Raycast의 무료 핵심 기능(클립보드·스니
 
 ## 빌드·테스트·설치
 - 파일을 추가·삭제하면 `xcodegen generate`부터 실행한다. `Hwik.xcodeproj`는 git에 없다.
-- 빌드: `xcodebuild -project Hwik.xcodeproj -scheme Hwik -derivedDataPath build/dd build`, 테스트는 마지막 인자를 `test`로 바꾼다(0.1.5 기준 134개).
+- 빌드: `xcodebuild -project Hwik.xcodeproj -scheme Hwik -derivedDataPath build/dd build`, 테스트는 마지막 인자를 `test`로 바꾼다(0.1.6 기준 136개).
 - Debug 실행: `open build/dd/Build/Products/Debug/Hwik.app`. 메뉴 막대에 별똥별 아이콘이 뜨고 Dock 아이콘은 없다.
   설치본과 단축키가 겹치므로 시험할 때는 개발용 실행 인자를 쓴다(`CLAUDE.md` 참고).
   끌 때는 경로로 골라 끈다: `pkill -f build/dd/Build/Products/Debug/Hwik.app`.
@@ -61,8 +61,6 @@ GitHub Actions는 쓰지 않는다. Developer ID 인증서와 공증 키가 이 
 6. 릴리스 노트는 한국어 목록, 영어 목록, 마지막 줄 `SHA-256: …` 순서로 쓴다. 바뀐 것만 짧게 적는다.
 7. `gh release download`로 DMG를 다시 받아 SHA-256이 로컬 파일과 같은지 확인한다.
 - **DMG 빌드는 이 맥에 설치하지 않는다.** 서명이 Developer ID로 바뀌면 손쉬운 사용 권한을 다시 줘야 한다. 이 맥에는 `install.sh`만 쓴다.
-- 서명 주체: 개인 개발자 계정(팀 GBN9T65259)의 Developer ID다. papig.dev는 브랜드 이름이고 별도 법인 계정은 없다.
-  인증서에는 개인 이름이 보이며, 사용자는 이 방식을 유지하기로 했다(2026-12-06).
 
 ## 지켜야 할 것 (자동 시험·안전)
 - `osascript`로 `keystroke`/`key code`를 보내지 않는다. 키가 패널이 아니라 맨 앞 앱(작업 중인 터미널)으로 들어가고,
@@ -106,6 +104,4 @@ GitHub Actions는 쓰지 않는다. Developer ID 인증서와 공증 키가 이 
 - **모두 보기 다듬기**:
   - 앱/명령/스크립트/스니펫 구역 머리글
   - 긴 목록 이동(⌘↑↓, PageUp/PageDown)
-- **휴지통 비우기**: 휴지통이 이미 비어 있어도 확인창이 뜬다. 비었으면 짧은 알림만 띄운다.
 - **영어 부제 문구**: 일부 표현을 통일한다.
-- **잠자기·화면 끄기**: `pmset` 종료 코드를 확인해 실패를 알린다.

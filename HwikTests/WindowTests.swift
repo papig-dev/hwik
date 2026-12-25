@@ -237,6 +237,24 @@ final class KeepAwakeTests: XCTestCase {
         XCTAssertFalse(SystemCommands.ejectableVolumes().contains { $0.path == "/" || !$0.path.hasPrefix("/Volumes/") })
     }
 
+    /// pmset은 실패해도 0으로 끝날 수 있다(글로 가림). 실제로 재우지는 않는다.
+    func testPmsetFailureDetected() {
+        XCTAssertTrue(SystemCommands.pmsetSucceeded("sleepnow", status: 0, output: "Sleeping now..."))
+        XCTAssertFalse(SystemCommands.pmsetSucceeded("sleepnow", status: 0, output: ""))
+        XCTAssertFalse(SystemCommands.pmsetSucceeded("sleepnow", status: 0, output: "Unable to sleep system: error 0xe00002c1"))
+        XCTAssertTrue(SystemCommands.pmsetSucceeded("displaysleepnow", status: 0, output: ""))
+        XCTAssertFalse(SystemCommands.pmsetSucceeded("displaysleepnow", status: 0, output: "pmset: Failed to put the display to sleep, error 1000"))
+        XCTAssertFalse(SystemCommands.pmsetSucceeded("displaysleepnow", status: 1, output: ""))
+    }
+
+    func testTrashState() {
+        XCTAssertEqual(SystemCommands.trashState(status: 0, output: "0"), .empty)
+        XCTAssertEqual(SystemCommands.trashState(status: 0, output: "12"), .hasItems)
+        XCTAssertEqual(SystemCommands.trashState(status: 0, output: ""), .unknown, "모르면 비었다고 하지 않는다")
+        XCTAssertEqual(SystemCommands.trashState(status: 1, output: "execution error: Not authorized to send Apple events to Finder. (-1743)"), .denied)
+        XCTAssertEqual(SystemCommands.trashState(status: 1, output: "execution error: Finder got an error: AppleEvent timed out. (-1712)"), .unknown)
+    }
+
     func testCommandIsSearchable() {
         let engine = SearchEngine(frecency: Frecency(fileURL: nil), apps: { [] })
         XCTAssertEqual(engine.search("caffeinate").first?.action, .command(.keepAwake), "한국어 화면에서도 영어 별명으로")

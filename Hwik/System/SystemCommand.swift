@@ -45,11 +45,14 @@ enum SystemCommands {
         let done: (Outcome) -> Void = { o in DispatchQueue.main.async { completion(o) } }
         switch c {
         case .sleep:
-            done(runTool("/usr/bin/pmset", ["sleepnow"]) ? .done(nil) : .failed(L("system.failed", ["name": c.title])))
+            DispatchQueue.global(qos: .userInitiated).async { done(pmset("sleepnow") ? .done(nil) : .failed(L("system.failed", ["name": c.title]))) }
         case .displayOff:
-            done(runTool("/usr/bin/pmset", ["displaysleepnow"]) ? .done(nil) : .failed(L("system.failed", ["name": c.title])))
+            DispatchQueue.global(qos: .userInitiated).async { done(pmset("displaysleepnow") ? .done(nil) : .failed(L("system.failed", ["name": c.title]))) }
         case .lock:
-            done(lockScreen() ? .done(nil) : .failed(L("system.failed", ["name": c.title])))
+            if lockScreen() { return done(.done(nil)) }
+            // 못 찾으면 화면 끄기로 — 암호 요구 설정이면 그것도 잠긴다
+            log.error("lock: SACLockScreenImmediate not found, using display sleep")
+            DispatchQueue.global(qos: .userInitiated).async { done(pmset("displaysleepnow") ? .done(nil) : .failed(L("system.failed", ["name": c.title]))) }
         case .screenSaver:
             let url = URL(fileURLWithPath: "/System/Library/CoreServices/ScreenSaverEngine.app")
             NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, error in
@@ -71,27 +74,71 @@ enum SystemCommands {
 
     // MARK: 하나씩
 
-    private static func runTool(_ path: String, _ args: [String]) -> Bool {
+    /// 명령을 돌리고 끝날 때까지 기다린다(메인 스레드에서 부르지 말 것). 실행조차 못 하면 nil.
+    private static func runTool(_ path: String, _ args: [String]) -> (status: Int32, output: String)? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = pipe
         do { try p.run() } catch {
             log.error("\(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            return false
+            return nil
         }
+        let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        p.waitUntilExit()
+        return (p.terminationStatus, out.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private static func pmset(_ command: String) -> Bool {
+        guard let r = runTool("/usr/bin/pmset", [command]) else { return false }
+        let ok = pmsetSucceeded(command, status: r.status, output: r.output)
+        if !ok { log.error("pmset \(command, privacy: .public): \(r.status) \(r.output, privacy: .public)") }
+        return ok
+    }
+
+    /// pmset은 실패해도 0으로 끝날 때가 있어 글까지 본다: 잠자기는 성공하면 "Sleeping now...", 화면 끄기는 실패하면 "Failed … error N".
+    static func pmsetSucceeded(_ command: String, status: Int32, output: String) -> Bool {
+        guard status == 0 else { return false }
+        if command == "sleepnow" { return output.contains("Sleeping now") }
+        return !output.localizedCaseInsensitiveContains("error") && !output.localizedCaseInsensitiveContains("failed")
+    }
+
+    /// 잠금 화면(macOS 메뉴 막대 "화면 잠금"과 같은 것). 없으면 false.
+    private static func lockScreen() -> Bool {
+        typealias Lock = @convention(c) () -> Void
+        guard let h = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY),
+              let sym = dlsym(h, "SACLockScreenImmediate") else { return false }
+        unsafeBitCast(sym, to: Lock.self)()
         return true
     }
 
-    /// 잠금 화면(macOS 메뉴 막대 "화면 잠금"과 같은 것). 못 찾으면 화면 끄기로 — 암호 요구 설정이면 그것도 잠긴다.
-    private static func lockScreen() -> Bool {
-        typealias Lock = @convention(c) () -> Void
-        if let h = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY),
-           let sym = dlsym(h, "SACLockScreenImmediate") {
-            unsafeBitCast(sym, to: Lock.self)()
-            return true
+    // MARK: 휴지통
+
+    enum TrashState: Equatable { case empty, hasItems, denied, unknown }
+
+    /// 비우기 전에 휴지통이 비었는지 Finder에 묻는다(~/.Trash를 직접 읽으려면 전체 디스크 접근 권한이 필요하고, 외장 디스크 휴지통도 빠진다).
+    static func checkTrash(completion: @escaping (TrashState) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let script = """
+            with timeout of 5 seconds
+                tell application "Finder" to count items of trash
+            end timeout
+            """
+            let r = runTool("/usr/bin/osascript", ["-e", script])
+            let state = r.map { trashState(status: $0.status, output: $0.output) } ?? .unknown
+            if state == .denied || state == .unknown { log.error("trash count: \(r?.output ?? "-", privacy: .public)") }
+            // 부른 쪽이 확인창(runModal)을 띄운다. main.async 블록 안에서 띄우면 창이 닫힐 때까지 메인 큐가 멈추므로 런루프에서 부른다.
+            DispatchQueue.main.async { RunLoop.main.perform { completion(state) } }
         }
-        log.error("lock: SACLockScreenImmediate not found, using display sleep")
-        return runTool("/usr/bin/pmset", ["displaysleepnow"])
+    }
+
+    /// 0이 확실할 때만 비었다고 본다. 모르면 예전처럼 물어보고 비운다.
+    static func trashState(status: Int32, output: String) -> TrashState {
+        if status != 0 { return output.contains("-1743") ? .denied : .unknown }
+        guard let n = Int(output) else { return .unknown }
+        return n == 0 ? .empty : .hasItems
     }
 
     /// 꺼낼 수 있는 디스크(외장·이동식·네트워크)를 모두 꺼낸다. 시동 디스크·시스템 볼륨은 건드리지 않는다.
@@ -124,19 +171,11 @@ enum SystemCommands {
     /// Apple 이벤트는 osascript로(메인 스레드를 막지 않게). 자동화 권한을 거절했으면 -1743.
     private static func appleEvent(_ source: String, _ c: SystemCommand, _ done: @escaping (Outcome) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            p.arguments = ["-e", source]
-            let err = Pipe()
-            p.standardError = err
-            p.standardOutput = FileHandle.nullDevice
-            do { try p.run() } catch {
-                log.error("osascript: \(error.localizedDescription, privacy: .public)")
+            guard let r = runTool("/usr/bin/osascript", ["-e", source]) else {
                 return done(.failed(L("system.failed", ["name": c.title])))
             }
-            let msg = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            p.waitUntilExit()
-            guard p.terminationStatus != 0 else { return done(.done(nil)) }
+            guard r.status != 0 else { return done(.done(nil)) }
+            let msg = r.output
             log.error("\(c.rawValue, privacy: .public): \(msg, privacy: .public)")
             if msg.contains("-1743") { return done(.failed(L("system.automation_denied", ["name": c.title]))) }
             if msg.contains("-128") { return done(.done(nil)) }     // 사용자가 취소

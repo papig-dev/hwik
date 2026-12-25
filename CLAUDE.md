@@ -112,6 +112,8 @@
   볼륨, `unmountAndEjectDevice`), 휴지통 비우기(휙이 먼저 묻고 Finder `empty trash`), 재시동·시스템 종료·로그아웃(loginwindow에 `aevtrrst`/`aevtrsdn`/`aevtlogo`
   = macOS 확인창). Apple 이벤트는 osascript 자식으로(메인 스레드 안 막음) — `Hwik.entitlements`의 `automation.apple-events` +
   `NSAppleEventsUsageDescription`(ko/en InfoPlist.strings) 필요, 거절하면 -1743 → 자동화 설정 안내 알림. 실행은 AppDelegate `runSystemCommand`.
+  휴지통은 확인창 전에 Finder에 개수를 묻는다(`checkTrash`, 0이면 알림만, 모르면 그대로 확인창). `pmset`은 화면 끄기가 실패해도
+  종료 코드가 0이라(디스어셈블로 확인) 출력 글까지 본다(`pmsetSucceeded`). 둘 다 0.1.6.
   **재시동·종료·로그아웃·휴지통 비우기·잠자기·잠금은 자동 시험에서 실행 금지**(사람이 확인). 이름은 macOS 표기 "재시동"(재시작·재부팅은 aliases).
 - `Power/KeepAwake` 잠자기 방지(2026-11-29): IOPMAssertion 직접(프로세스 없음). 기본 PreventUserIdleSystemSleep(`caffeinate -i`,
   화면은 꺼짐), 설정 "화면도 켜 두기"면 PreventUserIdleDisplaySleep(`-d`, UserDefaults `keepAwakeDisplay`). 런처 명령 ↩ = 켜기/끄기(끌 때까지),
