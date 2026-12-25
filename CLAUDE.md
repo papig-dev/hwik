@@ -2,19 +2,17 @@
 
 번들 ID `dev.papig.hwik`. 설계·마일스톤은 `DESIGN.md`. Raycast(무료 핵심 기능) + Alfred(워크플로·파일 작업·가벼움).
 
-## 빌드
-- **XcodeGen**: `project.yml`이 소스. 파일 추가/삭제 후 `xcodegen generate` 필수.
-- 빌드: `xcodebuild -project Hwik.xcodeproj -scheme Hwik -derivedDataPath build/dd build` (테스트는 `test`)
-- 실행: `open build/dd/Build/Products/Debug/Hwik.app` (메뉴 막대 별똥별 아이콘, Dock 아이콘 없음)
-- **설치**: `./scripts/install.sh` → Release 빌드를 `/Applications/Hwik.app`으로 교체하고 실행.
-- **배포**: `scripts/release.sh`(Developer ID 서명 → 앱 공증·스테이플 → DMG 서명·공증·스테이플, `ASC_KEY_PATH/ASC_KEY_ID/ASC_ISSUER` 환경 변수).
-  `adhoc` 인자는 이 맥 확인용. GitHub 릴리스 태그는 `v<버전>`.
-  `/Applications`에서 처음 실행되면 로그인 시 실행을 한 번 켠다(`LoginItem`, SMAppService.mainApp, 메뉴에서 끄고 켬).
-  개발용 Debug 빌드를 띄우면 설치본과 단축키가 겹치니 시험 전 `pkill -x Hwik`, 끝나면 `open /Applications/Hwik.app`.
-  같은 Apple Development 인증서로 서명돼 손쉬운 사용·폴더 권한이 설치본에도 그대로 유지됨(확인함).
-- 로그: `/usr/bin/log show --last 1m --info --predicate 'subsystem == "dev.papig.hwik"' --style compact`
-  (zsh에선 `log`가 셸 내장 명령이라 반드시 `/usr/bin/log`. `.debug`는 디스크에 안 남으니 확인할 로그는 `.info`)
-- arm64 전용, macOS 14+. **샌드박스 없음**(창 조작·스크립트·키 보내기) → 공증 DMG 배포만.
+빌드·설치·릴리스 절차, 자동 시험 금지 목록, 현재 상태(최신 공개 버전)와 다음 후보는 `AGENTS.md`에 있다(아래로 불러옴).
+이 파일은 모듈별 상세 메모. 작업을 마치면 두 파일을 같이 갱신한다.
+
+@AGENTS.md
+
+## 빌드 보충
+- `scripts/release.sh adhoc`은 임시 서명 DMG(이 맥 확인용, 다른 맥에선 Gatekeeper가 막음).
+- `/Applications`에서 처음 실행되면 로그인 시 실행을 한 번 켠다(`LoginItem`, SMAppService.mainApp, 메뉴에서 끄고 켬).
+- Debug 빌드와 설치본은 같은 Apple Development 인증서로 서명돼 손쉬운 사용·폴더 권한이 그대로 유지됨(확인함).
+  Debug를 인자 없이 띄우면 설치본과 단축키가 겹친다 → 시험은 `-HwikDebugQuery`로(단축키 실패 경고를 안 띄움).
+  설치본을 꺼야만 하는 시험이면 사용자에게 먼저 묻고, 끝나면 `open /Applications/Hwik.app`.
 
 ## 구조
 - `App/AppDelegate.swift` 진입점(@main, accessory 정책), 메뉴 막대 메뉴, 단축키 적용·실패 처리
@@ -111,10 +109,10 @@
   - 새 글자를 넣을 땐 두 팩에 같은 키를 넣을 것. `L10nPackTests`가 소스의 `L("…")`와 팩을 맞대 보고, 안 쓰는 키도 잡는다.
 - `System/SystemCommand` 시스템 명령(2026-12-03): 잠자기·화면 끄기(`pmset sleepnow`/`displaysleepnow`), 화면 잠금(login.framework
   `SACLockScreenImmediate`를 dlsym, 없으면 화면 끄기), 화면 보호기(ScreenSaverEngine.app), 디스크 모두 꺼내기(/Volumes 아래 꺼낼 수 있는·외장·네트워크
-  볼륨, `unmountAndEjectDevice`), 휴지통 비우기(휙이 먼저 묻고 Finder `empty trash`), 재시작·시스템 종료·로그아웃(loginwindow에 `aevtrrst`/`aevtrsdn`/`aevtlogo`
+  볼륨, `unmountAndEjectDevice`), 휴지통 비우기(휙이 먼저 묻고 Finder `empty trash`), 재시동·시스템 종료·로그아웃(loginwindow에 `aevtrrst`/`aevtrsdn`/`aevtlogo`
   = macOS 확인창). Apple 이벤트는 osascript 자식으로(메인 스레드 안 막음) — `Hwik.entitlements`의 `automation.apple-events` +
   `NSAppleEventsUsageDescription`(ko/en InfoPlist.strings) 필요, 거절하면 -1743 → 자동화 설정 안내 알림. 실행은 AppDelegate `runSystemCommand`.
-  **재시작·종료·로그아웃·휴지통 비우기·잠자기·잠금은 자동 시험에서 실행 금지**(사람이 확인).
+  **재시동·종료·로그아웃·휴지통 비우기·잠자기·잠금은 자동 시험에서 실행 금지**(사람이 확인). 이름은 macOS 표기 "재시동"(재시작·재부팅은 aliases).
 - `Power/KeepAwake` 잠자기 방지(2026-11-29): IOPMAssertion 직접(프로세스 없음). 기본 PreventUserIdleSystemSleep(`caffeinate -i`,
   화면은 꺼짐), 설정 "화면도 켜 두기"면 PreventUserIdleDisplaySleep(`-d`, UserDefaults `keepAwakeDisplay`). 런처 명령 ↩ = 켜기/끄기(끌 때까지),
   메뉴 막대 하위 메뉴에 30분·1시간·2시간. 켜져 있으면 메뉴 막대 아이콘 오른쪽 아래에 점. "끌 때까지"로 켜 둔 채 휙이 끝나면 다음 실행(업데이트·재설치·로그인) 때 다시 켬(`keepAwakeRestore`, 시간 제한·디버그 실행은 되살리지 않음). 켜고 끈 일은 출처(shortcut·command·footer·menu·settings·timer·restore)와 함께 notice 로그(category "power")로 디스크에 남음 — `log show --predicate 'subsystem == "dev.papig.hwik" AND category == "power"'`.
