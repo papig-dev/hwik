@@ -247,6 +247,44 @@ final class KeepAwakeTests: XCTestCase {
         XCTAssertFalse(SystemCommands.pmsetSucceeded("displaysleepnow", status: 1, output: ""))
     }
 
+    /// 알림 창이 0×0으로 떠서 안 보이던 버그(0.1.6까지). 글 길이가 바뀌어도 맞는 크기여야 한다.
+    func testToastHasVisibleSize() throws {
+        let toast = Toast()
+        toast.show("휴지통이 비어 있습니다", symbol: "trash.fill")
+        let p = try XCTUnwrap(toast.panel)
+        XCTAssertGreaterThanOrEqual(p.frame.width, 160)
+        XCTAssertGreaterThan(p.frame.height, 20)
+        let short = p.frame.width
+        toast.show(String(repeating: "긴 알림 글 ", count: 8))
+        XCTAssertGreaterThan(p.frame.width, short)
+        XCTAssertEqual(p.contentView?.frame.size, p.frame.size)
+        // 최대 폭을 넘어도 글이 창 안에, 여러 줄은 한 줄 높이로
+        let height = p.frame.height
+        toast.show(String(repeating: "아주 긴 글\n", count: 60))
+        p.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(p.frame.height, height)
+        let stack = try XCTUnwrap(p.contentView?.subviews.first as? NSStackView)
+        XCTAssertLessThanOrEqual(stack.frame.maxX, p.frame.width)
+        XCTAssertLessThanOrEqual(stack.views[1].frame.maxX, p.frame.width)
+        p.orderOut(nil)
+        XCTAssertEqual(Toast.duration("휴지통이 비어 있습니다"), 1.4)
+        XCTAssertEqual(Toast.duration(String(repeating: "가", count: 200)), 4)
+    }
+
+    /// 앞 알림이 사라지는 중(0.25초)에 띄운 새 알림이 같이 내려가면 안 된다
+    func testToastSurvivesPreviousFade() throws {
+        let toast = Toast()
+        toast.show("하나")
+        RunLoop.main.run(until: Date() + 1.5)
+        toast.show("둘")
+        RunLoop.main.run(until: Date() + 0.6)
+        let p = try XCTUnwrap(toast.panel)
+        XCTAssertTrue(p.isVisible)
+        XCTAssertEqual(p.alphaValue, 1, accuracy: 0.01)
+        RunLoop.main.run(until: Date() + 1.3)
+        XCTAssertFalse(p.isVisible, "마지막 알림은 사라진다")
+    }
+
     func testTrashState() {
         XCTAssertEqual(SystemCommands.trashState(status: 0, output: "0"), .empty)
         XCTAssertEqual(SystemCommands.trashState(status: 0, output: "12"), .hasItems)

@@ -20,7 +20,7 @@ macOS 메뉴 막대 런처. Raycast의 무료 핵심 기능(클립보드·스니
 
 ## 빌드·테스트·설치
 - 파일을 추가·삭제하면 `xcodegen generate`부터 실행한다. `Hwik.xcodeproj`는 git에 없다.
-- 빌드: `xcodebuild -project Hwik.xcodeproj -scheme Hwik -derivedDataPath build/dd build`, 테스트는 마지막 인자를 `test`로 바꾼다(0.1.6 기준 136개).
+- 빌드: `xcodebuild -project Hwik.xcodeproj -scheme Hwik -derivedDataPath build/dd build`, 테스트는 마지막 인자를 `test`로 바꾼다(0.1.7 기준 138개).
 - Debug 실행: `open build/dd/Build/Products/Debug/Hwik.app`. 메뉴 막대에 별똥별 아이콘이 뜨고 Dock 아이콘은 없다.
   설치본과 단축키가 겹치므로 시험할 때는 개발용 실행 인자를 쓴다(`CLAUDE.md` 참고).
   끌 때는 경로로 골라 끈다: `pkill -f build/dd/Build/Products/Debug/Hwik.app`.
@@ -94,7 +94,7 @@ GitHub Actions는 쓰지 않는다. Developer ID 인증서와 공증 키가 이 
 - 이전 릴리스: 0.1.5(2026-12-06), 0.1.4(2026-12-02), 0.1.3(2026-11-30)
 - 진행 중인 기능은 없다.
 - 사람이 확인할 것: 자동화 권한을 처음 묻는 창을 5초 넘게 두면 휴지통 확인창이 겹치는지.
-- 이 맥의 설치본은 개발용 서명(Apple Development) 빌드다. 0.1.6은 아직 설치하지 않았다.
+- 이 맥의 설치본은 개발용 서명(Apple Development) 빌드다. 0.1.6 설치됨(2026-12-25).
 
 ## 다음 후보 (아직 요청 전)
 - **웹 검색 키워드**: 예를 들어 `g 검색어`로 브라우저 검색을 띄운다. 오래된 후보다.
@@ -102,4 +102,3 @@ GitHub Actions는 쓰지 않는다. Developer ID 인증서와 공증 키가 이 
   - 앱/명령/스크립트/스니펫 구역 머리글
   - 긴 목록 이동(⌘↑↓, PageUp/PageDown)
 - **영어 부제 문구**: 일부 표현을 통일한다.
-- **권한 거절 알림**: 글이 길어 영어는 가운데가 잘리고 1.4초는 읽기에 짧다.

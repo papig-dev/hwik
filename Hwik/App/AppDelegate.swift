@@ -291,6 +291,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Settin
     private func showDebugQueryIfRequested() {
         #if DEBUG
         // "c|ch|chr" 처럼 | 로 나누면 0.4초 간격으로 차례로 입력(타이핑 진행 흉내, 키 이벤트는 안 보냄)
+        // -HwikDebugTrashCheck YES: "휴지통 비우기"를 고른 것처럼(빈 휴지통 알림 확인용. 비어 있지 않으면 아무것도 안 함)
+        if !debugQueryShown, UserDefaults.standard.bool(forKey: "HwikDebugTrashCheck") {
+            debugQueryShown = true
+            SystemCommands.checkTrash { [weak self] state in if state == .empty { self?.runSystemCommand(.emptyTrash) } }
+            return
+        }
         guard !debugQueryShown, let raw = UserDefaults.standard.string(forKey: "HwikDebugQuery") else { return }
         debugQueryShown = true
         let steps = raw.components(separatedBy: "|")

@@ -155,16 +155,19 @@ enum SystemCommands {
     private static func ejectAll() -> Outcome {
         let vols = ejectableVolumes()
         guard !vols.isEmpty else { return .done(L("system.eject.none")) }
-        var failed: [String] = []
+        var failed: [String] = [], ejected = 0
         for v in vols {
             // 한 디스크의 여러 볼륨(파티션·APFS)은 첫 볼륨을 꺼낼 때 같이 빠진다 → 이미 없으면 건너뜀
             guard (try? v.checkResourceIsReachable()) == true else { continue }
-            do { try NSWorkspace.shared.unmountAndEjectDevice(at: v) } catch {
+            do {
+                try NSWorkspace.shared.unmountAndEjectDevice(at: v)
+                ejected += 1
+            } catch {
                 log.error("eject \(v.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 failed.append(v.lastPathComponent)
             }
         }
-        if failed.isEmpty { return .done(L("system.eject.done", ["n": vols.count])) }
+        if failed.isEmpty { return .done(L("system.eject.done", ["n": max(ejected, 1)])) }
         return .failed(L("system.eject.failed", ["names": failed.joined(separator: ", ")]))
     }
 

@@ -125,7 +125,7 @@
   `ps eww`는 처음 환경을 보여 주므로 지운 뒤에도 남아 보인다(확인은 로그로).
 - 메인 메뉴(편집 ⌘Z/⇧⌘Z/⌘X/⌘C/⌘V/⌘A, 윈도우 ⌘W, 설정 ⌘,)를 단다 — 메뉴 막대엔 안 보이지만 이게 없으면 글 칸에서 복사·붙여넣기가 안 됨.
 - `Search/SearchItem` 초성 키: 띄어쓰기 있는 이름은 붙인 초성도(시스템 설정 → `ㅅㅅㅌㅅㅈ`, 2026-11-29 M6에서 발견).
-- `Panel/Toast` 동작 결과 짧은 알림(1.4초).
+- `Panel/Toast` 동작 결과 짧은 알림(1.4초, 긴 글은 최대 4초).
 - `Panel/FooterView` 하단 띠(Raycast처럼): 왼쪽 휙 아이콘·모드 이름·바로가기(검색 화면: `FooterItem` 중 설정 → 일반에서 고른 것 —
   클립보드(전역 단축키)·스니펫 ⇧⌘S·파일 검색 ⇧⌘F·잠자기 방지 ⇧⌘A·설정 ⌘,, 기본은 클립보드·잠자기 방지·설정, UserDefaults `footerShows.<이름>`,
   숨겨도 단축키는 동작. 잠자기 방지가 켜지면 초록 점 + 진한 글자. 자리가 모자라면 뒤에서부터 글자를 접고 점 붙은 항목은 마지막에 /
@@ -154,6 +154,7 @@
 - `-HwikDebugSettings general|clipboard|snippets|windows|scripts` → 패널 대신 설정 창(`-HwikDebugQuery`도 같이 줘야 뜸). `-HwikDebugSnippetsFile 경로` → 시험용 스니펫 파일
   (실제 `~/.config/hwik/snippets.json`을 건드리지 않게).
 - `-HwikDebugDown N` → 마지막 입력 뒤 ↓를 N번(실제 ↓와 같은 코드, "모두 보기" 확인: 제안 4개면 4 = 그 줄, 5 = 펼침).
+- `-HwikDebugTrashCheck YES` → 휴지통이 비었을 때만 "휴지통 비우기"를 실행해 알림이 실제로 보이는지 확인(단축키 겹침 경고를 막으려면 `-HwikDebugQuery x`도 같이).
 - `-HwikDebugKeepAwake YES` → 잠자기 방지를 켠 채로(하단 점 확인용). `-footerShows.snippets YES` 처럼 하단 바로가기도 이번 실행만 바꿀 수 있다.
   `-HwikDebugQuery`가 있으면 단축키 등록 실패 경고를 띄우지 않는다(설치된 휙이 같은 단축키를 쥐고 있어도 화면이 막히지 않게).
   설치된 휙(/Applications)은 끄지 말 것 — 시험용만 `pkill -f build/.../Debug/Hwik.app` 처럼 경로로 골라 끈다.
